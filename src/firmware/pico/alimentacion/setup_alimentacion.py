@@ -38,9 +38,14 @@ def diagnosticar_dt(nivel_con_pulldown, nivel_con_pullup):
 
 
 def probar_dt(dt):
-    """Mide DT con pull-down y pull-up y deja el pin con pull-up. Devuelve el diagnostico."""
+    """Mide DT con pull-down y pull-up y deja el pin con pull-up. Devuelve el diagnostico.
+
+    Antes espera 600 ms: un HX711 que acaba de recibir SCK en bajo tarda ~400 ms
+    en dar su primer dato, y antes de eso DT esta en 1 aunque todo este bien.
+    """
     import time
     from machine import Pin
+    time.sleep_ms(600)
     dt.init(Pin.IN, Pin.PULL_DOWN)
     time.sleep_ms(5)
     con_pulldown = dt.value()
