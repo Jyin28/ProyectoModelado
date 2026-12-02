@@ -120,16 +120,16 @@ PUERTA_ABIERTA_ES_ALTO = True   # con pull-up, el contacto abierto lee 1
 HABITACION_ANTIRREBOTE_MS = 100  # el sensor debe estar estable este tiempo
 HABITACION_PAUSA_CICLO_MS = 20   # pausa del ciclo con la habitacion habilitada
 
-# ---- Juego de cinco botones (HARDWARE APAGADO POR DEFECTO, SIN PROBAR EN HARDWARE) ----
-# Funciona solo en la Pico, sin WiFi ni Supabase. Pines PROPUESTOS
-# (docs/Sprint4/diseno-fisico.md 3.5): botones a GND con pull-up, un LED por boton.
+# ---- Juego de cinco botones (APAGADO POR DEFECTO; PROBADO EN LA PICO 2026-12-02) ----
+# Funciona solo en la Pico, sin WiFi ni Supabase. Pines del setup real del juego:
+# botones a GND con pull-up, un LED por boton. Falta la revision electrica del equipo.
 JUEGO_HABILITADO = False
-PINES_JUEGO_BOTONES = (2, 3, 4, 5, 6)     # cinco botones arcade
-PINES_JUEGO_LEDS = (7, 8, 9, 10, 11)      # un LED con resistencia por boton
-PIN_JUEGO_BUZZER = 14                     # base del NPN del buzzer pasivo
+PINES_JUEGO_BOTONES = (10, 11, 12, 13, 14)   # KEY1 a KEY5, a GND con pull-up (setup real del juego)
+PINES_JUEGO_LEDS = (16, 17, 18, 19, 20)       # LED2 a LED6, un LED por boton (setup real del juego)
+PIN_JUEGO_BUZZER = 21                         # salida directa (Pin.OUT), encendido/apagado
+# El switch de reset va entre RUN (pin 30) y GND (pin 28): reinicia la Pico, sin codigo.
 JUEGO_BOTON_ACTIVO_BAJO = True            # pulsado = 0 (boton a GND con pull-up)
 JUEGO_ANTIRREBOTE_MS = 30                 # el boton debe estar estable este tiempo
-JUEGO_TONO_HZ = 1500                      # tono de la recompensa
 JUEGO_RECOMPENSA_MS = 400                 # duracion de la recompensa
 JUEGO_INICIA_ENCENDIDO = True             # al darle corriente, el juego empieza
 # Apagar y volver a encender sin otro boton: mantener pulsados estos dos botones

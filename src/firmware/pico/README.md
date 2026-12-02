@@ -332,6 +332,18 @@ apagada por defecto.
 5. Registra los resultados reales; hasta entonces, colchón y audio figuran
    como **sin probar en hardware**.
 
+## Juego
+
+Con `MODULO = "juego"` y `JUEGO_HABILITADO = True` corre el juego de cinco botones, solo en la Pico y sin WiFi. **Probado en la Pico el 2026-12-02**; falta la revisión eléctrica del equipo y el detalle por criterio no se registró.
+
+| Función | GPIO |
+|---|---|
+| Botones KEY1 a KEY5 (a GND, pull-up) | GP10 a GP14 |
+| LED | GP16 a GP20 |
+| Buzzer (salida directa; suena si es activo) | GP21 |
+
+Sube `main.py`, `secrets.py` (`main.py` importa `wifi`), `juego/`, `common/utilities/` y `common/communication/wifi.py`. El switch de reset va entre RUN y GND. Para apagar y volver a encender sin otro botón, mantén pulsados los botones 1 y 5 durante 2 s.
+
 ### Pruebas de escritorio
 
 Con CPython 3 (sin dependencias ni hardware), desde la raíz del repositorio:

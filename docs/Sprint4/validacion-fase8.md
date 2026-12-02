@@ -16,9 +16,9 @@ Decisión del plan: el juego es **solo local**. No hay web, tabla, evento ni ord
 
 - `src/firmware/juego/logica_juego.py`: reglas puras con el azar inyectado. Objetivo al azar entre cinco; cada pulsación (acierto o error) elige otro objetivo distinto del anterior; sigue hasta apagarlo.
 - `src/firmware/juego/control_juego.py`: une las reglas con cinco botones, cinco LED y el buzzer sin bloquear. Cuenta una pulsación por acción física (antirrebote y flanco), enciende solo el LED del objetivo y suena solo en acierto durante `JUEGO_RECOMPENSA_MS`. Apagar y volver a encender: mantener a la vez los botones de `JUEGO_COMBO_ONOFF` durante `JUEGO_COMBO_MS`; ese par sostenido no cuenta como jugadas.
-- `src/firmware/juego/setup_juego.py`: crea el hardware solo desde `config.py`, rechaza pines repetidos o reservados del WiFi y reutiliza `BuzzerPasivo` del colchón. No toca ningún pin al importarse.
+- `src/firmware/juego/setup_juego.py`: crea el hardware solo desde `config.py`, rechaza pines repetidos o reservados del WiFi y crea el buzzer como salida directa (`Pin.OUT`). No toca ningún pin al importarse.
 - `src/firmware/common/utilities/entrada.py`: antirrebote compartido (`EntradaEstable`). La habitación lo usa ahora en lugar de su copia.
-- `config.py`: `JUEGO_HABILITADO = False`, botones GP2 a GP6 con pull-up, LED GP7 a GP11, buzzer GP14 (los de `diseno-fisico.md` §3.5, **propuestos y sin revisión eléctrica**).
+- `config.py`: `JUEGO_HABILITADO = False`. Pines propuestos al implementar: botones GP2 a GP6, LED GP7 a GP11, buzzer GP14. **Ajustados el 2026-12-02 al setup real del juego** (ver §8).
 - `modulo.py`: módulo `juego` y `requiere_red()`. `main.py`: con el juego no se conecta al WiFi, no abre el hilo de red y no atiende órdenes; un fallo del juego lo apaga y deja LED y buzzer en bajo.
 - Prueba de pines: ahora incluye el grupo `juego` y los exige únicos dentro de ese módulo (GP2 y GP3 coinciden con los de la cuna, aceptable porque la Pico atiende un módulo por vez).
 
@@ -60,7 +60,7 @@ Ninguno se declara verificado.
 - **Sin estado en la red.** Nada del juego se informa, por lo que HU-24 no lo incluye. Si el equipo quiere historial del juego, es otra decisión.
 - **Pines compartidos.** GP2 a GP6 y GP7 a GP11 se solapan con pines de otros módulos; solo es válido conectando un módulo por vez.
 - **Corriente.** Cinco LED con resistencia más el buzzer, alimentados por USB: sin cálculo ni medición eléctrica; falta la revisión del equipo.
-- **Prueba B10** de [`protocolo-banco.md`](protocolo-banco.md): sin ejecutar.
+- **Prueba B10** de [`protocolo-banco.md`](protocolo-banco.md): el juego se probó en la Pico (§8); el detalle por criterio no quedó registrado.
 
 ## 6. Bloqueos y recursos que faltan
 
@@ -75,5 +75,13 @@ Ninguno se declara verificado.
 Creados: `src/firmware/juego/{logica_juego.py, control_juego.py, setup_juego.py}`, `src/firmware/common/utilities/entrada.py`, `src/firmware/tests/test_juego.py`.
 
 Modificados: `src/firmware/main.py`, `src/firmware/common/utilities/{config.py, modulo.py}`, `src/firmware/habitacion/control_habitacion.py` (usa `entrada.py`), `src/firmware/tests/{_ruta, test_config_y_comandos, test_modulo}.py` y `docs/Sprint4/matriz-hu-ca.md` (HU-19: 3 verificados, 105 parciales, 37 pendientes).
+
+## 8. Prueba en hardware (2026-12-02)
+
+El juego se probó en la Pico 2 W real con `MODULO = "juego"` y `JUEGO_HABILITADO = True`, y **funcionó**.
+
+- Pines del setup real: botones KEY1 a KEY5 en GP10 a GP14 (pull-up), LED en GP16 a GP20, buzzer en GP21 como salida directa. El switch de reset va entre RUN y GND y no necesita código.
+- Ajustes que salieron de la prueba: `setup_juego.py` importaba `BuzzerPasivo` de `setup_colchon`, que ya no existe; ahora el buzzer es una salida directa. `main.py` imprime el traceback si el juego no arranca. Un `AttributeError` inicial se resolvió al dejar en la Pico las versiones nuevas de `config.py` y `setup_juego.py`; no se llegó a ver el traceback, así que esa causa es una hipótesis.
+- **Lo que este registro no cubre:** el resultado por criterio (CA-19.1 a CA-19.5) no se anotó, así que la tabla de §4 conserva sus estados; no se midió corriente ni se hizo la revisión eléctrica del equipo; no se probó la fijación de los botones. Si el buzzer es activo o pasivo no está registrado: con salida directa solo suena uno activo.
 
 No se creó nada en `cuna-inteligente-dev`. No se leyó ni guardó ningún secreto. No se modificó documentación protegida. No se hizo push.

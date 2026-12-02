@@ -1,7 +1,7 @@
 """control_juego.py - Une las reglas del juego con los botones, los LED y el buzzer.
 
 Todo es no bloqueante: actualizar() se llama en cada vuelta del ciclo principal.
-No usa red. SIN PROBAR EN HARDWARE.
+No usa red. Probado en la Pico (2026-12-02); falta la revision electrica del equipo.
 
   - Una pulsacion por accion fisica: se cuenta el flanco de un boton estable, no
     el tiempo que se mantiene pulsado (CA-19.2, CA-19.3).

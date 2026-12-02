@@ -226,10 +226,11 @@ def preparar_juego():
     try:
         import control_juego
         control = control_juego.iniciar()
-        print("Juego: habilitado (SIN PROBAR EN HARDWARE; pines propuestos)")
+        print("Juego: habilitado")
         return control
     except Exception as error:
         print("Juego: no se pudo iniciar (%s)" % type(error).__name__)
+        sys.print_exception(error)       # linea y archivo exactos del fallo (sin datos sensibles)
         return None
 
 
