@@ -78,13 +78,13 @@ Los valores de rango y precisión marcados «objetivo» son metas de diseño par
 - **Fijación de la celda:** pendiente (`alcance.md:64`).
 - **Independencia (CA-33.3).** El colchón funciona sin la cuna; su alimentación es propia o compartida con la cuna (conector sin definir).
 
-### 3.4 Habitación (**propuesta completa**, sin código)
+### 3.4 Habitación (montaje del equipo, con código; sin probar en hardware)
 
-| Función | Componente candidato | Pin propuesto | Parámetros | Estado |
+| Función | Componente | Pin | Parámetros | Estado |
 |---|---|---|---|---|
-| Apertura de puerta | Sensor magnético tipo reed (por ejemplo MC-38) | GP4, entrada con pull-up | Abierta = contacto abierto | Propuesta |
-| Movimiento de habitación | PIR HC-SR501 | GP5, entrada | Igual que el PIR de la cuna | Propuesta. El PIR ya existe como componente, no como módulo |
-| Cámara | Teléfono del equipo | — | Solo fotografías, sin video; sin resolución mínima (`docs/Requerimientos/RequerimientosAudio.md:89`) | Propuesta; mecanismo pendiente (`arquitectura.md` §8.6) |
+| Apertura de puerta | Módulo reed HW-483 | GP15, entrada con pull-up; VCC a 3V3 | Imán cerca (cerrada) = 0; imán lejos (abierta) = 1 | Montaje del equipo; sin revisión eléctrica |
+| Movimiento de habitación | PIR HC-SR501 (el mismo de la cuna) | GP14, entrada | Igual que el PIR de la cuna; 60 s de estabilización al encender | Montaje del equipo; sin revisión eléctrica |
+| Cámara | Teléfono con IP Camera Lite | — | Solo fotografías, sin video. Una PC toma un cuadro del stream y lo sube (`src/backend/Integrations/Camara/`) | Código con pruebas simuladas; sin probar con la cámara real |
 | Alarma local | Ninguna | — | El evento solo genera aviso en Telegram (CA-17.3) | Requisito |
 
 ### 3.5 Juego de cinco botones (**propuesta completa**, sin código)

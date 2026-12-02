@@ -197,7 +197,8 @@ def preparar_habitacion():
         import control_habitacion
         control = control_habitacion.iniciar()
         comandos.conectar_habitacion(control)
-        print("Habitacion: habilitada (SIN PROBAR EN HARDWARE; pines propuestos)")
+        print("Habitacion: habilitada (puerta GP%d, PIR GP%d)"
+              % (config.PIN_PUERTA, config.PIN_PIR_HABITACION))
         return control
     except Exception as error:
         print("Habitacion: no se pudo iniciar (%s)" % type(error).__name__)

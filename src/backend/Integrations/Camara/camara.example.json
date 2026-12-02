@@ -1,0 +1,14 @@
+{
+  "_nota": "Copia este archivo como camara.local.json (git lo ignora) y completalo. Deja password vacio para que se pida al arrancar.",
+  "supabase_url": "https://<proyecto>.supabase.co",
+  "publishable_key": "sb_publishable_...",
+  "email": "correo-de-la-duena@example.com",
+  "password": "",
+  "device_id": "cuna-habitacion-01",
+  "camara_url": "http://<ip-del-telefono>:8081/video",
+  "camara_usuario": "admin",
+  "camara_clave": "",
+  "intervalo_s": 2,
+  "antiguedad_max_s": 120,
+  "intentos_camara": 3
+}

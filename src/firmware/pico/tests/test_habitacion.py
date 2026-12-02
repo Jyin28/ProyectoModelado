@@ -18,7 +18,10 @@ class FakePin:
 
 
 def cfg(**cambios):
-    return _ruta.cfg_prueba(**cambios)
+    """Sin la espera del PIR, salvo que la prueba la pida."""
+    datos = {"HABITACION_PIR_ESTABILIZACION_S": 0, "HABITACION_PIR_REPOSO_S": 0}
+    datos.update(cambios)
+    return _ruta.cfg_prueba(**datos)
 
 
 class Base(unittest.TestCase):
@@ -177,17 +180,71 @@ class MonitoreoTests(Base):
         self.assertEqual(len(c.sacar_eventos()), 1)
 
 
+class EstabilizacionPIRTests(unittest.TestCase):
+    """El HC-SR501 da pulsos falsos al encender: no cuentan como movimiento."""
+
+    def setUp(self):
+        self.puerta = FakePin(0)
+        self.pir = FakePin(0)
+        self.c = ch.ControlHabitacion(
+            self.puerta, self.pir,
+            cfg(HABITACION_PIR_ESTABILIZACION_S=60, HABITACION_PIR_REPOSO_S=2))
+        self.c.fijar_monitoreo("movimiento", True)
+        self.c.fijar_monitoreo("puerta", True)
+
+    def correr(self, desde, hasta, paso=100):
+        for t in range(desde, hasta, paso):
+            self.c.actualizar(t)
+
+    def test_pulsos_durante_la_espera_no_generan_evento(self):
+        self.pir.nivel = 1
+        self.correr(0, 30000)
+        self.pir.nivel = 0
+        self.correr(30000, 59000)
+        self.assertFalse(self.c.pir_listo())
+        self.assertEqual(self.c.sacar_eventos(), [])
+
+    def test_despues_de_la_espera_y_el_reposo_informa(self):
+        self.correr(0, 62100)            # 60 s de espera + 2 s en reposo
+        self.assertTrue(self.c.pir_listo())
+        self.pir.nivel = 1
+        self.correr(62100, 62500)
+        self.assertEqual([e["tipo"] for e in self.c.sacar_eventos()], ["movimiento_habitacion"])
+
+    def test_movimiento_al_terminar_la_espera_reinicia_el_reposo(self):
+        self.correr(0, 60000)
+        self.pir.nivel = 1
+        self.correr(60000, 65000)        # sigue activo: no se da por listo
+        self.assertFalse(self.c.pir_listo())
+        self.pir.nivel = 0
+        self.correr(65000, 66000)
+        self.assertFalse(self.c.pir_listo())
+        self.correr(66000, 67200)
+        self.assertTrue(self.c.pir_listo())
+        self.assertEqual(self.c.sacar_eventos(), [])
+
+    def test_la_puerta_no_espera_al_pir(self):
+        self.puerta.nivel = 1
+        self.correr(0, 400)
+        self.assertEqual([e["tipo"] for e in self.c.sacar_eventos()], ["puerta"])
+
+    def test_el_estado_dice_si_el_pir_esta_listo(self):
+        self.assertFalse(self.c.estado()["pir_listo"])
+
+
 class PinesTests(unittest.TestCase):
     def test_validar_pines(self):
         reservados = config.PINES_RESERVADOS_WIFI
-        setup_habitacion.validar_pines((4, 5), reservados)
+        setup_habitacion.validar_pines((15, 14), reservados)
         with self.assertRaises(ValueError):
-            setup_habitacion.validar_pines((4, 24), reservados)
+            setup_habitacion.validar_pines((15, 24), reservados)
         with self.assertRaises(ValueError):
-            setup_habitacion.validar_pines((4, 4), reservados)
+            setup_habitacion.validar_pines((15, 15), reservados)
 
-    def test_deshabilitada_por_defecto(self):
-        self.assertFalse(config.HABITACION_HABILITADO)
+    def test_habilitada_con_los_pines_del_montaje(self):
+        self.assertTrue(config.HABITACION_HABILITADO)
+        setup_habitacion.validar_pines((config.PIN_PUERTA, config.PIN_PIR_HABITACION),
+                                       config.PINES_RESERVADOS_WIFI)
 
 
 class ComandosHabitacionTests(unittest.TestCase):

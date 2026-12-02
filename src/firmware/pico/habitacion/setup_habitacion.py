@@ -1,6 +1,6 @@
 """setup_habitacion.py - Crea el hardware de la habitacion a partir de config.py.
 
-Los pines salen SOLO de config.py (propuesta pendiente de cableado). No toca
+Los pines salen SOLO de config.py (PIR en GP14 y HW-483 en GP15). No toca
 ningun pin al importarse: crear_hardware() se llama solo si HABITACION_HABILITADO
 es True.
 """
@@ -23,6 +23,8 @@ def crear_hardware(cfg):
 
     from machine import Pin
 
-    puerta = Pin(cfg.PIN_PUERTA, Pin.IN, Pin.PULL_UP)   # reed a GND: cerrado = 0
-    pir = Pin(cfg.PIN_PIR_HABITACION, Pin.IN)
+    # HW-483: el reed une la senal con GND cuando el iman esta cerca (puerta cerrada = 0).
+    # La placa ya trae su resistencia a VCC; el pull-up interno solo la refuerza.
+    puerta = Pin(cfg.PIN_PUERTA, Pin.IN, Pin.PULL_UP)
+    pir = Pin(cfg.PIN_PIR_HABITACION, Pin.IN)   # HC-SR501: su salida ya es de 3,3 V
     return puerta, pir

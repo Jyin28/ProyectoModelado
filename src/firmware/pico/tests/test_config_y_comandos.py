@@ -63,9 +63,13 @@ class ConfigTests(unittest.TestCase):
             valores = list(pines.values())
             self.assertEqual(len(valores), len(set(valores)), nombre)
 
-    def test_pines_de_la_habitacion_son_los_propuestos(self):
-        self.assertEqual((config.PIN_PUERTA, config.PIN_PIR_HABITACION), (4, 5))
-        self.assertFalse(config.HABITACION_HABILITADO)
+    def test_pines_de_la_habitacion_son_los_del_montaje(self):
+        # HW-483 en GP15 y el PIR de la cuna en GP14.
+        self.assertEqual((config.PIN_PUERTA, config.PIN_PIR_HABITACION), (15, 14))
+        self.assertTrue(config.HABITACION_HABILITADO)
+        self.assertTrue(config.PUERTA_ABIERTA_ES_ALTO)
+        self.assertEqual((config.HABITACION_PIR_ESTABILIZACION_S, config.HABITACION_PIR_REPOSO_S),
+                         (60, 2))
 
     def test_pines_del_colchon_son_los_de_setup_colchon(self):
         self.assertEqual(pines_del_colchon(),

@@ -17,7 +17,7 @@ DEVICE_ID = "pico-figuras-colchon-01"
 #   "alimentacion" balanza (HX711) y temperatura del biberon con el AM2301 de la cuna (PIN_AM2301)
 # Solo se inicializa lo del modulo elegido (ver modulo.py).
 # Los pines solo deben ser unicos DENTRO de cada modulo: la Pico atiende uno por vez.
-MODULO = "alimentacion"
+MODULO = "habitacion"
 
 # ---- Pines (numero de GPIO) ----
 PIN_AM2301 = 2      # sensor de temperatura y humedad
@@ -110,15 +110,21 @@ VOZ_TASA_ENTRADA_HZ = 8000   # PCM 16 bits, mono, que envia la web
 VOZ_BUFER_FRAGMENTOS = 4     # fragmentos en espera; al llenarse se descarta el mas antiguo
 VOZ_SIN_DATOS_MS = 2000      # sin fragmentos tanto tiempo, la sesion se cierra
 
-# ---- Habitacion (HARDWARE APAGADO POR DEFECTO, SIN PROBAR EN HARDWARE) ----
-# Pines PROPUESTOS (docs/Sprint4/diseno-fisico.md 3.4). Sin alarma local: el
-# evento solo avisa por Telegram (CA-17.3). No distingue entrada de salida.
-HABITACION_HABILITADO = False
-PIN_PUERTA = 4               # reed (MC-38) a GND con pull-up interno: abierto = 1
-PIN_PIR_HABITACION = 5       # PIR del cuarto
-PUERTA_ABIERTA_ES_ALTO = True   # con pull-up, el contacto abierto lee 1
+# ---- Habitacion (HABILITADA, SIN PROBAR EN HARDWARE) ----
+# Pines del montaje real. Sin alarma local: el evento solo avisa por Telegram
+# (CA-17.3). No distingue entrada de salida. La foto la toma la PC con la camara
+# del telefono (src/backend/Integrations/Camara/puente_camara.py).
+# Prueba de cableado sin red: habitacion/prueba_habitacion.py.
+HABITACION_HABILITADO = True
+PIN_PUERTA = 15              # HW-483 (reed con resistencia de 10k a VCC): VCC a 3V3, nunca a VBUS
+PIN_PIR_HABITACION = 14      # el mismo PIR (HC-SR501) de la cuna
+PUERTA_ABIERTA_ES_ALTO = True   # iman cerca (puerta cerrada) = 0; iman lejos (abierta) = 1
 HABITACION_ANTIRREBOTE_MS = 100  # el sensor debe estar estable este tiempo
 HABITACION_PAUSA_CICLO_MS = 20   # pausa del ciclo con la habitacion habilitada
+# El HC-SR501 da pulsos falsos al encender: no se informa movimiento hasta que
+# pasen estos segundos y despues se lo vea en reposo (igual que el PIR de la cuna).
+HABITACION_PIR_ESTABILIZACION_S = 60
+HABITACION_PIR_REPOSO_S = 2
 
 # ---- Juego de cinco botones (APAGADO POR DEFECTO; PROBADO EN LA PICO 2026-12-02) ----
 # Funciona solo en la Pico, sin WiFi ni Supabase. Pines del setup real del juego:
@@ -143,7 +149,7 @@ JUEGO_PAUSA_CICLO_MS = 10                 # pausa del ciclo con el juego habilit
 # envia los gramos como evento. No calienta, no enfria ni suministra alimento
 # (CA-23.4). Pines PROPUESTOS (docs/Sprint4/diseno-fisico.md 3.6). El boton fisico
 # de inicio no se implementa: el inicio se registra desde la web.
-ALIMENTACION_HABILITADO = True
+ALIMENTACION_HABILITADO = True   # solo actua con MODULO = "alimentacion"
 PIN_ALIMENTACION_DT = 17         # datos del HX711 (propuesta)
 PIN_ALIMENTACION_SCK = 16        # reloj del HX711 (propuesta)
 # La temperatura la mide el MISMO AM2301 de la cuna, en PIN_AM2301 (GP2): se pasa de un modulo a otro.
