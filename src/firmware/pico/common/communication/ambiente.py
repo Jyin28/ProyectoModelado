@@ -24,6 +24,64 @@ _CA = "/common/communication/gts-root-r4.der"
 _VIGENCIA_ENVIO_MS = 10000
 _REINTENTO_NTP_MS = 10000
 _TIMEOUT_HTTPS_S = 3
+# ntptime espera 1-2 s a un solo servidor; con el hotspot del telefono eso suele fallar.
+# Se rotan varios servidores con mas espera y, si UDP no pasa, se toma la hora de la
+# cabecera Date de Supabase por HTTPS (el mismo camino que ya usan los eventos).
+_SERVIDORES_NTP = ("pool.ntp.org", "time.google.com", "time.cloudflare.com", "time.nist.gov")
+_TIMEOUT_NTP_S = 4
+_MESES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _fecha_http(linea):
+    """'Date: Wed, 02 Dec 2026 20:15:03 GMT' -> (anio, mes, dia, h, m, s) o None."""
+    try:
+        valor = linea.split(b":", 1)[1].decode().strip()
+        partes = valor.split()          # ['Wed,', '02', 'Dec', '2026', '20:15:03', 'GMT']
+        dia = int(partes[1])
+        mes = _MESES.index(partes[2]) + 1
+        anio = int(partes[3])
+        h, m, s = (int(x) for x in partes[4].split(":"))
+    except (IndexError, ValueError, UnicodeError):
+        return None
+    if anio < 2024:
+        return None
+    return (anio, mes, dia, h, m, s)
+
+
+def _hora_por_https(host, contexto, timeout):
+    """Lee la cabecera Date de una respuesta HTTPS del servidor. Devuelve la tupla
+    de _fecha_http o None."""
+    direcciones = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)
+    if not direcciones:
+        raise OSError("Servidor sin direccion IPv4")
+    direccion = direcciones[0]
+    tcp = socket.socket(*direccion[:3])
+    conexion = tcp
+    try:
+        tcp.settimeout(timeout)
+        tcp.connect(direccion[-1])
+        conexion = contexto.wrap_socket(tcp, server_hostname=host)
+        conexion.write(("HEAD " + _RUTA_INGESTA + " HTTP/1.1\r\nHost: %s\r\n"
+                        "Connection: close\r\n\r\n" % host).encode())
+        for _ in range(40):
+            linea = conexion.readline(256)
+            if not linea or linea in (b"\r\n", b"\n"):
+                break
+            if linea[:5].lower() == b"date:":
+                return _fecha_http(linea)
+        return None
+    finally:
+        conexion.close()
+
+
+def _fijar_reloj(fecha):
+    """Pone el RTC en la hora UTC dada (anio, mes, dia, h, m, s)."""
+    import machine
+    segundos = time.mktime(fecha + (0, 0))
+    dia_semana = time.gmtime(segundos)[6]
+    anio, mes, dia, h, m, s = fecha
+    machine.RTC().datetime((anio, mes, dia, dia_semana, h, m, s, 0))
 
 
 def _uuid4():
@@ -76,6 +134,7 @@ class EnvioAmbiente:
         self._token = token
         self._contexto = contexto
         self._ntp = ntp
+        self._ntp_siguiente = 0
         self._remota = remota
         # (device_id, token) del modulo de movimiento, o None si esta deshabilitado.
         self._movimiento = movimiento
@@ -166,6 +225,36 @@ class EnvioAmbiente:
         if self._remota is not None:
             self._remota.detener()
 
+    def _sincronizar_reloj(self):
+        """Pone el reloj en hora UTC: dos servidores NTP (rotando) y, si fallan, la
+        cabecera Date de Supabase por HTTPS. Devuelve True si quedo en hora."""
+        errores = []
+        for _ in range(2):
+            servidor = _SERVIDORES_NTP[self._ntp_siguiente % len(_SERVIDORES_NTP)]
+            self._ntp_siguiente += 1
+            try:
+                self._ntp.host = servidor
+                self._ntp.timeout = _TIMEOUT_NTP_S
+                self._ntp.settime()
+            except (OSError, ValueError, OverflowError, AttributeError) as error:
+                errores.append("%s: %s" % (servidor, error))
+                continue
+            if time.gmtime()[0] >= 2024:
+                return True
+            errores.append("%s: fecha invalida" % servidor)
+        if self._host is not None:
+            try:
+                fecha = _hora_por_https(self._host, self._contexto, _TIMEOUT_HTTPS_S + 2)
+                if fecha is not None:
+                    _fijar_reloj(fecha)
+                    print("Ambiente: hora tomada de Supabase (HTTPS); NTP no respondio")
+                    return True
+                errores.append("HTTPS: sin cabecera Date")
+            except (OSError, ValueError, OverflowError, MemoryError, ImportError) as error:
+                errores.append("HTTPS: %s" % error)
+        print("Ambiente: hora pendiente de sincronizar (%s)" % "; ".join(errores))
+        return False
+
     def _enviar(self, cuerpo, medido_ms, token=None, nombre="Ambiente"):
         token = token or self._token
         for intento in range(2):
@@ -241,11 +330,7 @@ class EnvioAmbiente:
                         ultima_revision = time.ticks_ms()
                 elif not self._reloj_listo:
                     if ultimo_ntp is None or time.ticks_diff(ahora, ultimo_ntp) >= _REINTENTO_NTP_MS:
-                        try:
-                            self._ntp.settime()
-                        except (OSError, ValueError, OverflowError):
-                            print("Ambiente: hora pendiente de sincronizar")
-                        else:
+                        if self._sincronizar_reloj():
                             conectado = wifi.esta_conectado()
                             with self._lock:
                                 self._reloj_listo = self._activo and conectado

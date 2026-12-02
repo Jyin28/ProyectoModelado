@@ -2,7 +2,7 @@
 
 Estado: **implementado y probado solo con PGlite y dobles de firmware y web**. Migración: `supabase/migrations/20261118000700_alimentacion.sql` (solo archivo local; no se aplicó a `cuna-inteligente-dev`). La orden `feeding_weigh` está en [ordenes.md](ordenes.md).
 
-El módulo de alimentación es separado (`cuna-alimentacion-NN`). Tiene una celda de carga con HX711 y una sonda DS18B20. **Solo pesa y mide la temperatura**: no calienta, no enfría y no suministra alimento (CA-23.4). La web conduce la toma; la Pico pesa cuando se lo piden y el peso llega como evento, nunca en la respuesta de la orden.
+El módulo de alimentación es separado (`cuna-alimentacion-NN`). Tiene una celda de carga con HX711 y el mismo sensor AM2301 de la cuna (solo se usa su temperatura). **Solo pesa y mide la temperatura**: no calienta, no enfría y no suministra alimento (CA-23.4). La web conduce la toma; la Pico pesa cuando se lo piden y el peso llega como evento, nunca en la respuesta de la orden.
 
 ## Flujo de una toma
 
@@ -69,7 +69,7 @@ Todas las funciones devuelven la toma como JSON, salvo `pedir_peso_toma` y `mis_
 - Cualquier clave de más, un momento incompatible con el estado de la toma, una toma de otro módulo o un número fuera de rango se rechaza con `400 evento_invalido`.
 - Duplicados, `id_reutilizado` y `sin_asignacion` se tratan igual que en [habitacion.md](habitacion.md).
 - La Pico conserva a lo sumo 8 eventos y los reintenta con el mismo `event_id`.
-- La Pico nunca informa 85,0 °C (valor de arranque del DS18B20) ni lecturas fuera de rango: esas lecturas no se envían.
+- La Pico no informa lecturas fuera del rango del AM2301 (-40 a 80 °C) ni cuando el sensor no responde: esas lecturas no se envían. Ese rango queda dentro del que acepta el servidor.
 
 ## Temperatura y límites del biberón
 
@@ -85,6 +85,6 @@ Reusan el horario `recordatorio_alimentacion` ([ordenes.md](ordenes.md)): a cada
 
 ## Pendiente
 
-- Celda de carga, HX711 y DS18B20 reales: calibración con una pesa conocida, estabilidad de lectura y fijación mecánica del recipiente.
+- Celda de carga, HX711 y AM2301 reales: calibración con una pesa conocida, estabilidad de lectura y fijación mecánica del recipiente.
 - Botón físico de inicio (CA-20.2): no se implementó; la toma se inicia desde la web.
 - Prueba con un servidor Supabase real y Telegram real (los avisos se probaron con dobles).
