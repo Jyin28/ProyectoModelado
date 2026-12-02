@@ -3,8 +3,9 @@
   - Al encender se ilumina un objetivo al azar entre los botones (CA-19.1).
   - Pulsar el objetivo es un acierto (premio); pulsar otro es un error y no
     premia (CA-19.2).
-  - Despues de CADA pulsacion, acierto o error, se ilumina otro objetivo al azar,
-    distinto del anterior (CA-19.3).
+  - Solo despues de un ACIERTO se ilumina otro objetivo al azar, distinto del
+    anterior. Un error no cambia el objetivo: el LED sigue en el mismo boton hasta
+    que se pulse el correcto.
   - El juego sigue hasta apagarlo (CA-19.4). Apagado, no hay objetivo y las
     pulsaciones no hacen nada.
 
@@ -52,7 +53,7 @@ class Juego:
         acierto = indice == self.objetivo
         if acierto:
             self.aciertos += 1
+            self.objetivo = self._elegir_otro()
         else:
             self.errores += 1
-        self.objetivo = self._elegir_otro()
         return acierto

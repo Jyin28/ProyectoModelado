@@ -1,4 +1,4 @@
-"""control_alimentacion.py - Balanza (HX711) y sonda de temperatura (DS18B20) del biberon.
+"""control_alimentacion.py - Balanza (HX711) y temperatura (AM2301, el sensor de la cuna) del biberon.
 
 Todo es no bloqueante: actualizar() se llama en cada vuelta del ciclo principal.
 Sin actuadores: no calienta, no enfria ni suministra alimento (CA-23.4).
@@ -8,10 +8,15 @@ SIN PROBAR EN HARDWARE.
     {"pendiente": True}. Cuando termina, deja UN evento: peso_alimentacion con los
     gramos, o peso_alimentacion_fallido con el motivo. Nunca inventa un peso.
   - Cada ALIMENTACION_INTERVALO_TEMP_S mide la temperatura y deja un evento
-    temperatura_biberon. Si la sonda no responde, no se informa nada.
+    temperatura_biberon. Si el sensor no responde, no se informa nada.
   - Al encender toma el cero (tara) con la balanza vacia si
     ALIMENTACION_TARA_AL_INICIAR esta activo. El factor de calibracion se guarda
     en un archivo propio (no comparte el del colchon).
+  - Calibracion automatica: si al encender NO hay factor guardado y
+    ALIMENTACION_CALIBRACION_AUTO esta activo, despues de la tara espera a que se
+    ponga la pesa de ALIMENTACION_PESA_CALIBRACION_G; cuando la lectura se mantiene
+    estable la usa como referencia, calcula el factor y lo guarda. Con un factor
+    guardado no pide nada. Mientras espera, pesar() informa sin_calibracion.
 
 Los comandos lanzan ValueError("codigo") si no se pueden aceptar.
 """
@@ -24,7 +29,7 @@ MAX_EVENTOS = 8
 class ControlAlimentacion:
     def __init__(self, sensor, termometro, cfg, almacen=None):
         """sensor: listo()/leer() (HX711). termometro: convertir()/leer() en C, o None
-        si no hay sonda. almacen (opcional): cargar() -> factor o None; guardar(factor)."""
+        si no hay sensor. almacen (opcional): cargar() -> factor o None; guardar(factor)."""
         self._sensor = sensor
         self._termometro = termometro
         self._cfg = cfg
@@ -34,6 +39,12 @@ class ControlAlimentacion:
             self.calibracion.factor = almacen.cargar()
         self._captura = None
         self._tara_pendiente = bool(cfg.ALIMENTACION_TARA_AL_INICIAR)
+        # Solo la tara del arranque puede iniciar la calibracion automatica.
+        self._auto_pendiente = (bool(cfg.ALIMENTACION_CALIBRACION_AUTO)
+                                and self.calibracion.factor is None
+                                and base.numero_valido(cfg.ALIMENTACION_PESA_CALIBRACION_G)
+                                and cfg.ALIMENTACION_PESA_CALIBRACION_G > 0)
+        self._auto = None       # {"previa", "estables"} mientras espera la pesa
         self._eventos = []
         self._ultima_temp_ms = None
         self._convirtiendo_desde = None
@@ -45,6 +56,7 @@ class ControlAlimentacion:
     def estado(self, ahora_ms=None):
         return {"calibrado": self.calibracion.calibrada,
                 "captura": self._captura["tipo"] if self._captura else None,
+                "calibracion_auto": "esperando_pesa" if self._auto is not None else None,
                 "temperatura_c": self.temperatura_c,
                 "sonda": self._termometro is not None,
                 "ultimo_resultado": self.ultimo_resultado}
@@ -67,12 +79,12 @@ class ControlAlimentacion:
             raise ValueError("parametro_invalido:toma_id")
         if not logica.momento_valido(momento):
             raise ValueError("parametro_invalido:momento")
-        if self._captura is not None:
-            raise ValueError("captura_en_curso")
         if not self.calibracion.calibrada:
             # Sin tara o factor no hay gramos: se informa, no se inventa.
             self._anotar_fallo(toma_id, momento, logica.MOTIVO_SIN_CALIBRACION, ahora_ms)
             return {"pendiente": True, "momento": momento}
+        if self._captura is not None:
+            raise ValueError("captura_en_curso")
         self._iniciar_captura("peso", ahora_ms, toma_id=toma_id, momento=momento)
         return {"pendiente": True, "momento": momento}
 
@@ -80,6 +92,7 @@ class ControlAlimentacion:
         """Mide el cero con la balanza vacia (uso local)."""
         if self._captura is not None:
             raise ValueError("captura_en_curso")
+        self._auto = None
         self._iniciar_captura("tara", ahora_ms)
         return {"pendiente": True, "accion": "tara"}
 
@@ -91,6 +104,7 @@ class ControlAlimentacion:
             raise ValueError("falta_tara")
         if self._captura is not None:
             raise ValueError("captura_en_curso")
+        self._auto = None
         self._iniciar_captura("calibrar", ahora_ms, peso_g=peso_g)
         return {"pendiente": True, "accion": "calibrar"}
 
@@ -99,6 +113,7 @@ class ControlAlimentacion:
 
     def apagar(self):
         self._captura = None
+        self._auto = None
         self._convirtiendo_desde = None
 
     # ---------------- ciclo ----------------
@@ -107,6 +122,8 @@ class ControlAlimentacion:
         if self._captura is None and self._tara_pendiente:
             self._tara_pendiente = False
             self._iniciar_captura("tara", ahora_ms)
+        if self._captura is None and self._auto is not None:
+            self._iniciar_captura("auto", ahora_ms)     # otra lectura de la pesa
         if self._captura is not None:
             self._paso_captura(ahora_ms)
         self._paso_temperatura(ahora_ms)
@@ -114,7 +131,7 @@ class ControlAlimentacion:
     def _iniciar_captura(self, tipo, ahora_ms, **extra):
         self._captura = {"tipo": tipo, "n": 0, "suma": 0, "inicio": ahora_ms}
         self._captura.update(extra)
-        if tipo != "peso":
+        if tipo not in ("peso", "auto"):
             self.ultimo_resultado = None
 
     def _fallar_captura(self, ahora_ms):
@@ -122,8 +139,17 @@ class ControlAlimentacion:
         self._captura = None
         if c["tipo"] == "peso":
             self._anotar_fallo(c["toma_id"], c["momento"], logica.MOTIVO_SIN_LECTURA, ahora_ms)
+        elif c["tipo"] == "auto":
+            self._auto["estables"] = 0              # una lectura mala reinicia la espera
+            self._auto["previa"] = None
         else:
             self.ultimo_resultado = {"ok": False, "accion": c["tipo"], "error": "lectura_invalida"}
+            if c.get("respondio"):
+                causa = "lectura saturada o invalida; revisa los cables de la celda de carga (E+ E- A+ A-)"
+            else:
+                causa = "el HX711 nunca dio dato listo (DT siempre en 1); revisa VCC, GND, DT y SCK"
+            print("Alimentacion: %s fallida (lectura_invalida): %s; corrige y reinicia"
+                  % (c["tipo"], causa))
 
     def _paso_captura(self, ahora_ms):
         c = self._captura
@@ -132,6 +158,7 @@ class ControlAlimentacion:
             return
         if not self._sensor.listo():
             return                          # se reintenta en la vuelta siguiente
+        c["respondio"] = True               # el HX711 dio "dato listo" al menos una vez
         try:
             crudo = self._sensor.leer()
         except OSError:
@@ -159,10 +186,18 @@ class ControlAlimentacion:
                 self._anotar("peso_alimentacion", ahora_ms,
                              {"toma_id": c["toma_id"], "momento": c["momento"], "gramos": gramos})
             return
+        if tipo == "auto":
+            self._paso_calibracion_auto(promedio)
+            return
         try:
             if tipo == "tara":
                 self.calibracion.fijar_tara(promedio)
                 self.ultimo_resultado = {"ok": True, "accion": tipo, "tara_crudo": promedio}
+                if self._auto_pendiente:
+                    self._auto_pendiente = False
+                    self._auto = {"previa": None, "estables": 0}
+                    print("Alimentacion: tara lista; pon la pesa de %s g para calibrar"
+                          % self._cfg.ALIMENTACION_PESA_CALIBRACION_G)
             else:
                 self.calibracion.calibrar(promedio, c["peso_g"],
                                           self._cfg.ALIMENTACION_CALIBRACION_DELTA_MIN)
@@ -172,6 +207,37 @@ class ControlAlimentacion:
                 self.ultimo_resultado = res
         except ValueError as error:
             self.ultimo_resultado = {"ok": False, "accion": tipo, "error": str(error)}
+            print("Alimentacion: %s fallida (%s)" % (tipo, error))
+
+    def _paso_calibracion_auto(self, promedio):
+        """Una lectura de la espera: calibra cuando la pesa lleva ESTABLES lecturas quietas."""
+        auto = self._auto
+        delta = promedio - self.calibracion.tara
+        if abs(delta) < self._cfg.ALIMENTACION_CALIBRACION_DELTA_MIN:
+            auto["previa"] = None                   # balanza vacia: sigue esperando
+            auto["estables"] = 0
+            return
+        previa = auto["previa"]
+        if previa is not None and abs(promedio - previa) <= abs(delta) * self._cfg.ALIMENTACION_AUTO_TOLERANCIA:
+            auto["estables"] += 1
+        else:
+            auto["estables"] = 1                    # carga nueva o inestable: vuelve a contar
+        auto["previa"] = promedio
+        if auto["estables"] < self._cfg.ALIMENTACION_AUTO_LECTURAS_ESTABLES:
+            return
+        self._auto = None
+        try:
+            self.calibracion.calibrar(promedio, self._cfg.ALIMENTACION_PESA_CALIBRACION_G,
+                                      self._cfg.ALIMENTACION_CALIBRACION_DELTA_MIN)
+        except ValueError as error:
+            self.ultimo_resultado = {"ok": False, "accion": "auto", "error": str(error)}
+            return
+        res = {"ok": True, "accion": "auto", "factor": self.calibracion.factor}
+        if self._almacen is not None:
+            res["guardado"] = bool(self._almacen.guardar(self.calibracion.factor))
+        self.ultimo_resultado = res
+        print("Alimentacion: calibrada con %s g (factor %s)"
+              % (self._cfg.ALIMENTACION_PESA_CALIBRACION_G, self.calibracion.factor))
 
     def _paso_temperatura(self, ahora_ms):
         if self._termometro is None:
@@ -184,7 +250,7 @@ class ControlAlimentacion:
                     self._termometro.convertir()
                     self._convirtiendo_desde = ahora_ms
                 except (OSError, ValueError):
-                    self.temperatura_c = None    # la sonda no responde: sin dato
+                    self.temperatura_c = None    # el sensor no responde: sin dato
             return
         if base.diferencia_ms(ahora_ms, self._convirtiendo_desde) < self._cfg.ALIMENTACION_CONVERSION_TEMP_MS:
             return
@@ -219,5 +285,9 @@ def iniciar(cfg=None):
     almacen = AlmacenArchivo(cfg.ARCHIVO_CALIBRACION_ALIMENTACION)
     control = ControlAlimentacion(sensor, termometro, cfg, almacen)
     if control.calibracion.factor is None:
-        print("Alimentacion: sin calibracion guardada; ejecuta calibrar_alimentacion.py")
+        if cfg.ALIMENTACION_CALIBRACION_AUTO:
+            print("Alimentacion: sin calibracion guardada; con la balanza vacia se toma la tara"
+                  " y luego se espera la pesa de %s g" % cfg.ALIMENTACION_PESA_CALIBRACION_G)
+        else:
+            print("Alimentacion: sin calibracion guardada; ejecuta calibrar_alimentacion.py")
     return control

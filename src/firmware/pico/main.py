@@ -342,7 +342,8 @@ def ciclo_principal(envio=None, remota=None, reproductor=None,
             try:
                 alimentacion.actualizar(time.ticks_ms())
                 for evento in alimentacion.sacar_eventos():
-                    print("Alimentacion: %s" % evento["tipo"])
+                    print("Alimentacion: %s" % evento["tipo"],
+                          evento["datos"].get("motivo", ""))   # sin_calibracion o sin_lectura
                     if envio is not None:
                         envio.registrar_evento_alimentacion(
                             evento["tipo"], evento["datos"], evento["ms"])

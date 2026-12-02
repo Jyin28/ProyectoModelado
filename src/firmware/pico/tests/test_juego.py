@@ -60,7 +60,7 @@ class LogicaTests(unittest.TestCase):
         self.assertFalse(j.pulsar(otro))
         self.assertEqual((j.aciertos, j.errores), (1, 1))
 
-    def test_tras_cada_pulsacion_cambia_el_objetivo_a_otro_boton(self):
+    def test_tras_un_acierto_cambia_el_objetivo_a_otro_boton(self):
         for objetivo in range(5):
             for azar in range(4):
                 j = logica_juego.Juego(Azar(objetivo, azar, azar))
@@ -69,12 +69,21 @@ class LogicaTests(unittest.TestCase):
                 self.assertNotEqual(j.objetivo, objetivo, (objetivo, azar))
                 self.assertIn(j.objetivo, range(5))
 
+    def test_un_error_no_cambia_el_objetivo(self):
+        j = logica_juego.Juego(Azar(2))
+        j.encender()
+        for _ in range(10):
+            self.assertFalse(j.pulsar(0))
+            self.assertFalse(j.pulsar(4))
+        self.assertEqual(j.objetivo, 2)
+        self.assertEqual((j.aciertos, j.errores), (0, 20))
+
     def test_el_nuevo_objetivo_cubre_los_otros_cuatro_botones(self):
         vistos = set()
         for azar in range(4):
             j = logica_juego.Juego(Azar(2, azar))
             j.encender()
-            j.pulsar(0)                       # error: tambien cambia
+            j.pulsar(2)
             vistos.add(j.objetivo)
         self.assertEqual(vistos, {0, 1, 3, 4})
 
@@ -203,13 +212,31 @@ class ControlTests(ControlBase):
         self.assertFalse(self.buzzer.encendido)
         self.assertFalse(self.c.estado()["suena"])
 
-    def test_error_no_suena_pero_cambia_el_objetivo(self):
-        self.pulsar(0)
+    def test_error_no_suena_y_el_led_no_cambia(self):
+        for i in (0, 1, 3, 4, 0, 1):
+            self.tocar(i)
+            self.assertEqual(self.leds_encendidos(), [2])
         self.assertFalse(self.buzzer.encendido)
         self.assertEqual(self.buzzer.veces, 0)
+        self.assertEqual(self.c.estado()["errores"], 6)
+        self.assertEqual(self.c.estado()["objetivo"], 2)
+
+    def test_cada_acierto_suena_siempre(self):
+        for _ in range(8):
+            objetivo = self.c.estado()["objetivo"]
+            antes = self.buzzer.veces
+            self.tocar(objetivo)
+            self.assertEqual(self.buzzer.veces, antes + 1)
+            self.avanzar(100, 6)                  # termina la recompensa
+            self.assertFalse(self.buzzer.encendido)
+        self.assertEqual(self.c.estado()["aciertos"], 8)
+
+    def test_un_error_no_apaga_el_sonido_de_un_acierto(self):
+        self.pulsar(2)
+        self.assertTrue(self.buzzer.encendido)
+        self.assertTrue(self.buzzer.encendido)
+        self.tocar((self.c.estado()["objetivo"] + 1) % 5)   # error durante la recompensa
         self.assertEqual(self.c.estado()["errores"], 1)
-        self.assertEqual(len(self.leds_encendidos()), 1)
-        self.assertNotEqual(self.leds_encendidos(), [2])
 
     def test_mantener_pulsado_es_una_sola_pulsacion(self):
         self.pulsar(0)
@@ -238,8 +265,10 @@ class ControlTests(ControlBase):
         self.assertEqual(self.c.pulsaciones, 2)
 
     def test_siempre_hay_un_solo_led_encendido(self):
-        for i in (0, 1, 3, 4, 2, 0):
-            self.tocar(i)
+        for _ in range(10):
+            self.tocar((self.c.estado()["objetivo"] + 1) % 5)    # error
+            self.assertEqual(len(self.leds_encendidos()), 1)
+            self.tocar(self.c.estado()["objetivo"])              # acierto
             self.assertEqual(len(self.leds_encendidos()), 1)
 
     def test_sigue_sin_limite_de_pulsaciones(self):

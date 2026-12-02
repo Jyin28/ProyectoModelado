@@ -14,10 +14,10 @@ DEVICE_ID = "pico-figuras-colchon-01"
 #   "figuras" los seis LED
 #   "habitacion" sensor de puerta (reed) y PIR del cuarto
 #   "juego"   cinco botones con luz y un buzzer (funciona sin red)
-#   "alimentacion" balanza (HX711) y sonda de temperatura (DS18B20) del biberon
+#   "alimentacion" balanza (HX711) y temperatura del biberon con el AM2301 de la cuna (PIN_AM2301)
 # Solo se inicializa lo del modulo elegido (ver modulo.py).
 # Los pines solo deben ser unicos DENTRO de cada modulo: la Pico atiende uno por vez.
-MODULO = "cuna"
+MODULO = "alimentacion"
 
 # ---- Pines (numero de GPIO) ----
 PIN_AM2301 = 2      # sensor de temperatura y humedad
@@ -125,7 +125,7 @@ HABITACION_PAUSA_CICLO_MS = 20   # pausa del ciclo con la habitacion habilitada
 # botones a GND con pull-up, un LED por boton. Falta la revision electrica del equipo.
 JUEGO_HABILITADO = False
 PINES_JUEGO_BOTONES = (10, 11, 12, 13, 14)   # KEY1 a KEY5, a GND con pull-up (setup real del juego)
-PINES_JUEGO_LEDS = (16, 17, 18, 19, 20)       # LED2 a LED6, un LED por boton (setup real del juego)
+PINES_JUEGO_LEDS = (20, 19, 18, 17, 16)       # LED1 a LED5: boton 1 (GP10) -> LED GP20 ... boton 5 (GP14) -> LED GP16
 PIN_JUEGO_BUZZER = 21                         # salida directa (Pin.OUT), encendido/apagado
 # El switch de reset va entre RUN (pin 30) y GND (pin 28): reinicia la Pico, sin codigo.
 JUEGO_BOTON_ACTIVO_BAJO = True            # pulsado = 0 (boton a GND con pull-up)
@@ -143,10 +143,10 @@ JUEGO_PAUSA_CICLO_MS = 10                 # pausa del ciclo con el juego habilit
 # envia los gramos como evento. No calienta, no enfria ni suministra alimento
 # (CA-23.4). Pines PROPUESTOS (docs/Sprint4/diseno-fisico.md 3.6). El boton fisico
 # de inicio no se implementa: el inicio se registra desde la web.
-ALIMENTACION_HABILITADO = False
+ALIMENTACION_HABILITADO = True
 PIN_ALIMENTACION_DT = 17         # datos del HX711 (propuesta)
 PIN_ALIMENTACION_SCK = 16        # reloj del HX711 (propuesta)
-PIN_DS18B20 = 4                  # sonda 1-Wire con resistencia de 4,7 kOhm a 3,3 V (propuesta)
+# La temperatura la mide el MISMO AM2301 de la cuna, en PIN_AM2301 (GP2): se pasa de un modulo a otro.
 ARCHIVO_CALIBRACION_ALIMENTACION = "calibracion_alimentacion.json"   # factor propio, no el del colchon
 ALIMENTACION_MUESTRAS_PESO = 10          # lecturas promediadas en cada pesaje
 ALIMENTACION_PESO_MIN_G = 2.0            # el peso inicial y el final deben superar esto (hay recipiente)
@@ -154,8 +154,14 @@ ALIMENTACION_PESO_MAX_G = 1000.0         # rango de la celda de 1 kg
 ALIMENTACION_CAPTURA_TIMEOUT_MS = 10000  # tope para completar un pesaje
 ALIMENTACION_CALIBRACION_DELTA_MIN = 100 # cuentas minimas de diferencia al calibrar
 ALIMENTACION_TARA_AL_INICIAR = True      # cero con la balanza vacia al encender
+# Calibracion automatica: solo si al encender no hay factor guardado. Con la balanza VACIA
+# toma la tara y despues espera la pesa; al mantenerse estable calcula el factor y lo guarda.
+ALIMENTACION_CALIBRACION_AUTO = True
+ALIMENTACION_PESA_CALIBRACION_G = 200.0  # masa de la pesa de referencia (verificada)
+ALIMENTACION_AUTO_LECTURAS_ESTABLES = 3  # lecturas seguidas sin moverse para dar la pesa por puesta
+ALIMENTACION_AUTO_TOLERANCIA = 0.02      # variacion maxima entre lecturas (2 % de la carga)
 ALIMENTACION_INTERVALO_TEMP_S = 30       # una lectura de temperatura cada tanto
-ALIMENTACION_CONVERSION_TEMP_MS = 800    # espera de la conversion del DS18B20 (12 bits: 750 ms)
+ALIMENTACION_CONVERSION_TEMP_MS = 0      # el AM2301 mide al pedirlo (convertir) y no necesita espera
 ALIMENTACION_PAUSA_CICLO_MS = 20         # pausa del ciclo con la alimentacion habilitada
 
 # GPIO que usa el chip WiFi de la Pico W: no asignar a nada.

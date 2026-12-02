@@ -5,8 +5,9 @@ No usa red. Probado en la Pico (2026-12-02); falta la revision electrica del equ
 
   - Una pulsacion por accion fisica: se cuenta el flanco de un boton estable, no
     el tiempo que se mantiene pulsado (CA-19.2, CA-19.3).
-  - Solo el LED del objetivo esta encendido.
-  - Solo un acierto suena (tono corto); un error no suena.
+  - Solo el LED del objetivo esta encendido y no cambia hasta que se pulse el
+    boton correcto.
+  - Cada acierto suena (tono corto, siempre); un error no suena ni mueve el LED.
   - Apagar o volver a encender sin otro boton: mantener pulsados a la vez los dos
     botones de JUEGO_COMBO_ONOFF durante JUEGO_COMBO_MS. Mientras ese par esta
     sostenido, no cuenta como pulsaciones del juego.
@@ -104,7 +105,7 @@ class ControlJuego:
                 continue
             if resultado:
                 self._sonar(ahora_ms)
-            self._mostrar_objetivo()
+                self._mostrar_objetivo()
 
     def _alternar(self):
         if self.juego.encendido:

@@ -46,6 +46,14 @@ La calibración del colchón (el factor cuentas/gramo) se guarda en la Pico en
 `calibracion.json` y se carga al arrancar, así no se repite con la pesa conocida
 al volver al módulo. La **tara no se guarda**: se toma de nuevo cada vez.
 
+La balanza de la **alimentación** se calibra sola (`ALIMENTACION_CALIBRACION_AUTO`) cuando
+no hay factor guardado en `calibracion_alimentacion.json`: al encender, con la balanza
+**vacía**, toma la tara; después espera la pesa de `ALIMENTACION_PESA_CALIBRACION_G`
+(200 g) y, cuando la lectura se mantiene estable, calcula y guarda el factor. Mientras
+espera, los pesajes responden `sin_calibracion`. Si ya hay un factor guardado no pide nada;
+para recalibrar, borra ese archivo de la Pico y reinicia. La pesa debe ser de masa
+verificada: la Pico no puede comprobar qué objeto se puso. Sin probar en hardware.
+
 ## Estructura
 
 ```text
@@ -338,8 +346,8 @@ Con `MODULO = "juego"` y `JUEGO_HABILITADO = True` corre el juego de cinco boton
 
 | Función | GPIO |
 |---|---|
-| Botones KEY1 a KEY5 (a GND, pull-up) | GP10 a GP14 |
-| LED | GP16 a GP20 |
+| Botones 1 a 5 (a GND, pull-up) | GP10, GP11, GP12, GP13, GP14 |
+| LED 1 a 5 (LED i es el del botón i) | GP20, GP19, GP18, GP17, GP16 |
 | Buzzer (salida directa; suena si es activo) | GP21 |
 
 Sube `main.py`, `secrets.py` (`main.py` importa `wifi`), `juego/`, `common/utilities/` y `common/communication/wifi.py`. El switch de reset va entre RUN y GND. Para apagar y volver a encender sin otro botón, mantén pulsados los botones 1 y 5 durante 2 s.

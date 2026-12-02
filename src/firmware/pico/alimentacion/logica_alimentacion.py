@@ -19,10 +19,9 @@ MOMENTOS = ("inicial", "control", "final")
 MOTIVO_SIN_CALIBRACION = "sin_calibracion"
 MOTIVO_SIN_LECTURA = "sin_lectura"
 
-# El DS18B20 entrega 85.0 C al encender o si la conversion no termino: no es una medicion.
-TEMPERATURA_DE_ARRANQUE_C = 85.0
-TEMPERATURA_MIN_C = -55.0
-TEMPERATURA_MAX_C = 125.0
+# Rango de medicion del AM2301 (DHT22): fuera de el la lectura no es una medicion.
+TEMPERATURA_MIN_C = -40.0
+TEMPERATURA_MAX_C = 80.0
 
 _HEX = "0123456789abcdef"
 
@@ -68,8 +67,6 @@ def evaluar_peso(gramos, momento, peso_min_g, peso_max_g):
 def temperatura_informable(valor):
     """Redondea a 0,01 C si la lectura es una medicion; None si no lo es."""
     if not numero_valido(valor):
-        return None
-    if valor == TEMPERATURA_DE_ARRANQUE_C:
         return None
     if valor < TEMPERATURA_MIN_C or valor > TEMPERATURA_MAX_C:
         return None

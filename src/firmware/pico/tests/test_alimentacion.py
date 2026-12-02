@@ -103,9 +103,9 @@ class LogicaTests(unittest.TestCase):
 
     def test_temperatura_informable(self):
         self.assertEqual(logica.temperatura_informable(37.456), 37.46)
-        self.assertEqual(logica.temperatura_informable(-55), -55)
-        self.assertEqual(logica.temperatura_informable(125), 125)
-        for malo in (85.0, 125.1, -55.1, None, float("nan"), float("inf"), "37", True):
+        self.assertEqual(logica.temperatura_informable(-40), -40)
+        self.assertEqual(logica.temperatura_informable(80), 80)
+        for malo in (80.1, -40.1, 85.0, None, float("nan"), float("inf"), "37", True):
             self.assertIsNone(logica.temperatura_informable(malo), repr(malo))
 
 
@@ -296,6 +296,126 @@ class CalibracionTests(ControlBase):
         self.assertFalse(self.c.estado()["calibrado"])
 
 
+class CalibracionAutomaticaTests(ControlBase):
+    """Sin factor guardado: tara al arrancar y calibra sola con la pesa de referencia."""
+
+    def arrancar(self, almacen=None, sensor=None, **cambios):
+        cambios.setdefault("ALIMENTACION_TARA_AL_INICIAR", True)
+        cambios.setdefault("ALIMENTACION_PESA_CALIBRACION_G", 200.0)
+        self.crear(sensor=sensor or FakeSensor(1000), almacen=almacen or FakeAlmacen(None), **cambios)
+
+    def vueltas(self, n=200):
+        self.avanzar(20, n)
+
+    def test_calibra_sola_al_poner_la_pesa_y_guarda_el_factor(self):
+        self.arrancar()
+        self.vueltas(20)                                   # tara con la balanza vacia
+        self.assertEqual(self.c.calibracion.tara, 1000)
+        self.assertEqual(self.c.estado()["calibracion_auto"], "esperando_pesa")
+        self.sensor.crudo = 3000                           # se pone la pesa de 200 g
+        self.vueltas()
+        self.assertEqual(self.c.calibracion.factor, 10.0)
+        self.assertEqual(self.almacen.guardados, [10.0])
+        self.assertEqual(self.c.ultimo_resultado["accion"], "auto")
+        self.assertTrue(self.c.ultimo_resultado["ok"])
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+        self.assertFalse(self.c.captura_activa())
+
+    def test_con_la_balanza_vacia_sigue_esperando_y_no_calibra(self):
+        self.arrancar()
+        self.vueltas(300)
+        self.assertEqual(self.c.estado()["calibracion_auto"], "esperando_pesa")
+        self.assertIsNone(self.c.calibracion.factor)
+        self.assertEqual(self.almacen.guardados, [])
+
+    def test_una_carga_inestable_no_calibra(self):
+        class PorTandas(FakeSensor):
+            """Cada tanda de 10 lecturas (un promedio) entrega un valor distinto."""
+            valores = (1000, 2000, 2600, 2100, 2900, 2200, 3000, 2000, 2600, 2100)
+
+            def leer(self):
+                self.lecturas += 1
+                return self.valores[(self.lecturas - 1) // 10 % len(self.valores)]
+
+        self.arrancar(sensor=PorTandas())
+        self.vueltas(400)                                    # cada promedio cambia mas de 2 %
+        self.assertIsNone(self.c.calibracion.factor)
+        self.assertEqual(self.c.estado()["calibracion_auto"], "esperando_pesa")
+        self.assertEqual(self.almacen.guardados, [])
+
+    def test_con_factor_guardado_no_espera_pesa(self):
+        self.arrancar(almacen=FakeAlmacen(7.5))
+        self.vueltas(20)
+        self.assertEqual(self.c.calibracion.factor, 7.5)
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+        self.sensor.crudo = 3000
+        self.vueltas()
+        self.assertEqual(self.c.calibracion.factor, 7.5)
+        self.assertEqual(self.almacen.guardados, [])
+
+    def test_se_puede_desactivar(self):
+        self.arrancar(ALIMENTACION_CALIBRACION_AUTO=False)
+        self.vueltas(20)
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+        self.sensor.crudo = 3000
+        self.vueltas()
+        self.assertIsNone(self.c.calibracion.factor)
+
+    def test_sin_pesa_configurada_no_calibra(self):
+        for peso in (None, 0, -5):
+            self.arrancar(ALIMENTACION_PESA_CALIBRACION_G=peso)
+            self.vueltas(20)
+            self.assertIsNone(self.c.estado()["calibracion_auto"])
+
+    def test_mientras_espera_pesar_informa_sin_calibracion(self):
+        self.arrancar()
+        self.vueltas(20)
+        r = self.c.pesar(TOMA, "inicial", self.t)
+        self.assertEqual(r, {"pendiente": True, "momento": "inicial"})
+        eventos = self.solo_pesos()
+        self.assertEqual(eventos[0]["tipo"], "peso_alimentacion_fallido")
+        self.assertEqual(eventos[0]["datos"]["motivo"], "sin_calibracion")
+
+    def test_despues_de_calibrar_ya_se_puede_pesar(self):
+        self.arrancar()
+        self.vueltas(20)
+        self.sensor.crudo = 3000
+        self.vueltas()
+        self.pesar("inicial")
+        evento = self.solo_pesos()[-1]
+        self.assertEqual(evento["tipo"], "peso_alimentacion")
+        self.assertEqual(evento["datos"]["gramos"], 200.0)
+
+    def test_tarar_a_mano_cancela_la_espera(self):
+        self.arrancar()
+        self.vueltas(20)
+        self.c.tarar(self.t)
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+        self.terminar_captura()
+        self.sensor.crudo = 3000
+        self.vueltas()
+        self.assertIsNone(self.c.calibracion.factor)
+
+    def test_una_tara_manual_posterior_no_reinicia_la_espera(self):
+        self.arrancar(almacen=FakeAlmacen(None))
+        self.vueltas(20)
+        self.sensor.crudo = 3000
+        self.vueltas()
+        self.c.calibracion.factor = None                 # p. ej. se borro el factor
+        self.sensor.crudo = 1000
+        self.c.tarar(self.t)
+        self.terminar_captura()
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+
+    def test_sensor_mudo_no_calibra_ni_cae(self):
+        self.arrancar()
+        self.vueltas(20)
+        self.sensor.crudo = OSError("sin hx711")
+        self.vueltas(100)
+        self.assertEqual(self.c.estado()["calibracion_auto"], "esperando_pesa")
+        self.assertIsNone(self.c.calibracion.factor)
+
+
 class TemperaturaTests(ControlBase):
     def temperaturas(self):
         return [e for e in self.c.sacar_eventos() if e["tipo"] == "temperatura_biberon"]
@@ -370,34 +490,56 @@ class SinActuadoresTests(unittest.TestCase):
 
 
 class SondaTests(unittest.TestCase):
-    def test_convierte_y_lee_la_sonda_encontrada(self):
-        class DS:
+    def test_mide_y_lee_la_temperatura_del_am2301(self):
+        class DHT:
             def __init__(self):
                 self.llamadas = []
 
-            def convert_temp(self):
-                self.llamadas.append("convert")
+            def measure(self):
+                self.llamadas.append("measure")
 
-            def read_temp(self, rom):
-                self.llamadas.append(("read", rom))
+            def temperature(self):
+                self.llamadas.append("temperature")
                 return 36.9
 
-        ds = DS()
-        sonda = setup_alimentacion.SondaDS18B20(ds, b"\x28rom")
+            def humidity(self):
+                raise AssertionError("la alimentacion no usa la humedad")
+
+        dht = DHT()
+        sonda = setup_alimentacion.SondaAM2301(dht)
         sonda.convertir()
         self.assertEqual(sonda.leer(), 36.9)
-        self.assertEqual(ds.llamadas, ["convert", ("read", b"\x28rom")])
+        self.assertEqual(dht.llamadas, ["measure", "temperature"])
+
+    def test_si_el_am2301_no_responde_convertir_lanza_oserror(self):
+        class DHT:
+            def measure(self):
+                raise OSError(110)
+
+        with self.assertRaises(OSError):
+            setup_alimentacion.SondaAM2301(DHT()).convertir()
+
+    def test_la_temperatura_usa_el_pin_del_am2301_de_la_cuna(self):
+        self.assertFalse(hasattr(config, "PIN_DS18B20"))
+        pines = (config.PIN_ALIMENTACION_DT, config.PIN_ALIMENTACION_SCK, config.PIN_AM2301)
+        setup_alimentacion.validar_pines(pines, config.PINES_RESERVADOS_WIFI)
 
     def test_validar_pines(self):
         reservados = config.PINES_RESERVADOS_WIFI
-        setup_alimentacion.validar_pines((17, 16, 4), reservados)
+        setup_alimentacion.validar_pines((17, 16, 2), reservados)
         with self.assertRaises(ValueError):
             setup_alimentacion.validar_pines((17, 16, 24), reservados)
         with self.assertRaises(ValueError):
-            setup_alimentacion.validar_pines((17, 17, 4), reservados)
+            setup_alimentacion.validar_pines((17, 17, 2), reservados)
 
-    def test_deshabilitada_por_defecto_y_con_archivo_propio(self):
-        self.assertFalse(config.ALIMENTACION_HABILITADO)
+    def test_diagnostico_de_dt_distingue_las_causas(self):
+        d = setup_alimentacion.diagnosticar_dt
+        self.assertIn("flotante", d(0, 1))
+        self.assertIn("forzado a 1", d(1, 1))
+        self.assertIn("responde", d(0, 0))
+        self.assertIn("inconsistentes", d(1, 0))
+
+    def test_archivo_de_calibracion_propio(self):
         self.assertNotEqual(config.ARCHIVO_CALIBRACION_ALIMENTACION, config.ARCHIVO_CALIBRACION)
 
 
@@ -427,7 +569,7 @@ class ComandosAlimentacionTests(unittest.TestCase):
         while self.control.captura_activa():
             t += 20
             self.control.actualizar(t)
-        eventos = self.control.sacar_eventos()
+        eventos = [e for e in self.control.sacar_eventos() if e["tipo"] == "peso_alimentacion"]
         self.assertEqual(eventos[0]["datos"], {"toma_id": TOMA, "momento": "final", "gramos": 150.0})
 
     def test_valida_los_parametros(self):

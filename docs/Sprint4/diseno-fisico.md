@@ -105,7 +105,7 @@ Los valores de rango y precisión marcados «objetivo» son metas de diseño par
 | Función | Componente candidato | Pin propuesto | Parámetros | Estado |
 |---|---|---|---|---|
 | Balanza | HX711 + celda de carga de barra de 1 kg | DT GP17, SCK GP16 (reutiliza `colchon/hx711.py`) | Gramos. Rango 0 a 1000 g. Precisión objetivo ±2 g | Propuesta. El rango debe cubrir biberón lleno y recipiente |
-| Temperatura del biberón | Sonda DS18B20 sellada (1-Wire) con resistencia de 4,7 kΩ | GP4 | Rango de la sonda aprox. −55 a 125 °C; exactitud de hoja de datos aprox. ±0,5 °C | Propuesta. Método por contacto con la pared; ver nota |
+| Temperatura del biberón | El mismo AM2301 de la cuna (solo temperatura; se pasa de un módulo a otro) | GP2 (`PIN_AM2301`) | Rango del sensor aprox. −40 a 80 °C; exactitud de hoja de datos aprox. ±0,5 °C | Propuesta. Método por contacto con la pared; ver nota |
 | Botón de inicio | Pulsador a GND con pull-up | GP15 | Registra hora e inicia el temporizador (CA-20.2) | Propuesta |
 | Conexión al sistema | Cable USB (datos y energía) a la Pico | — | CA-33.6: el módulo se conecta por cable | Propuesta |
 
