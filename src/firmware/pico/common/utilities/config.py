@@ -155,13 +155,23 @@ PIN_ALIMENTACION_SCK = 16        # reloj del HX711 (propuesta)
 # La temperatura la mide el MISMO AM2301 de la cuna, en PIN_AM2301 (GP2): se pasa de un modulo a otro.
 ARCHIVO_CALIBRACION_ALIMENTACION = "calibracion_alimentacion.json"   # factor propio, no el del colchon
 ALIMENTACION_MUESTRAS_PESO = 10          # lecturas promediadas en cada pesaje
+# El vaso y el tornillo (10 g) quedan SIEMPRE sobre la celda de 1 kg. La tara del
+# arranque los incluye, asi que los pesajes son netos: solo lo que se pone en el vaso.
+ALIMENTACION_PESO_FIJO_G = 10.0
 ALIMENTACION_PESO_MIN_G = 2.0            # el peso inicial y el final deben superar esto (hay recipiente)
-ALIMENTACION_PESO_MAX_G = 1000.0         # rango de la celda de 1 kg
+ALIMENTACION_PESO_MAX_G = 1000.0 - ALIMENTACION_PESO_FIJO_G   # lo que queda del rango de la celda
 ALIMENTACION_CAPTURA_TIMEOUT_MS = 10000  # tope para completar un pesaje
 ALIMENTACION_CALIBRACION_DELTA_MIN = 100 # cuentas minimas de diferencia al calibrar
-ALIMENTACION_TARA_AL_INICIAR = True      # cero con la balanza vacia al encender
-# Calibracion automatica: solo si al encender no hay factor guardado. Con la balanza VACIA
-# toma la tara y despues espera la pesa; al mantenerse estable calcula el factor y lo guarda.
+ALIMENTACION_TARA_AL_INICIAR = True      # cero con el vaso puesto (y vacio) al encender
+ALIMENTACION_REINTENTO_TARA_MS = 5000    # si la tara del arranque falla, se reintenta (como el colchon)
+# Factor NOMINAL (cuentas/gramo) cuando no hay factor guardado, como el provisional del
+# colchon. Como el vaso no se despega, la celda nunca queda vacia y los 10 g no sirven
+# para calibrar. Teorico para una celda de 1 kg de 1 mV/V con el HX711 a ganancia 128:
+# 0,001 V/V x 128 / 0,5 x 2**23 / 1000 g = 2147,5. El error puede ser de +-10-20 % segun
+# la celda: los gramos son APROXIMADOS. Con None vuelve a la calibracion automatica con pesa.
+ALIMENTACION_FACTOR_NOMINAL = 2147.5
+# Calibracion automatica: solo si al encender no hay factor guardado NI nominal. Toma la
+# tara y despues espera la pesa; al mantenerse estable calcula el factor y lo guarda.
 ALIMENTACION_CALIBRACION_AUTO = True
 ALIMENTACION_PESA_CALIBRACION_G = 200.0  # masa de la pesa de referencia (verificada)
 ALIMENTACION_AUTO_LECTURAS_ESTABLES = 3  # lecturas seguidas sin moverse para dar la pesa por puesta

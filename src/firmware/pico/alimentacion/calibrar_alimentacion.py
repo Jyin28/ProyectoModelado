@@ -7,7 +7,9 @@ que main.py carga al arrancar. Tambien toma el cero con la balanza vacia al
 encender (ALIMENTACION_TARA_AL_INICIAR), asi que el factor es lo unico que hay
 que calibrar con una pesa de peso conocido.
 
-Pasos: 1) balanza vacia y opcion 1 (tara). 2) pesa conocida y opcion 2.
+Es opcional: sin factor guardado se usa ALIMENTACION_FACTOR_NOMINAL (aproximado).
+El vaso no se despega, asi que la "balanza vacia" es el vaso vacio.
+Pasos: 1) vaso vacio y opcion 1 (tara). 2) pesa conocida dentro del vaso y opcion 2.
 3) opcion 3 para comprobar la lectura. SIN PROBAR EN HARDWARE.
 """
 import sys

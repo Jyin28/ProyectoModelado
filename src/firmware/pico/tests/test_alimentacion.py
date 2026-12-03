@@ -115,6 +115,7 @@ class ControlBase(unittest.TestCase):
         self.term = FakeTermometro() if termometro is False else termometro
         self.almacen = almacen
         cambios.setdefault("ALIMENTACION_TARA_AL_INICIAR", False)
+        cambios.setdefault("ALIMENTACION_FACTOR_NOMINAL", None)
         self.cfg = cfg(**cambios)
         self.c = ca.ControlAlimentacion(self.sensor, self.term, self.cfg, almacen)
         self.t = 0
@@ -414,6 +415,80 @@ class CalibracionAutomaticaTests(ControlBase):
         self.vueltas(100)
         self.assertEqual(self.c.estado()["calibracion_auto"], "esperando_pesa")
         self.assertIsNone(self.c.calibracion.factor)
+
+
+class FactorNominalTests(ControlBase):
+    """El vaso (10 g) nunca sale de la celda: tara con el vaso y factor nominal."""
+
+    def arrancar(self, almacen=None, sensor=None, **cambios):
+        cambios.setdefault("ALIMENTACION_TARA_AL_INICIAR", True)
+        cambios.setdefault("ALIMENTACION_FACTOR_NOMINAL", 10.0)
+        self.crear(sensor=sensor or FakeSensor(1000), almacen=almacen or FakeAlmacen(None), **cambios)
+
+    def test_config_vaso_fijo_y_factor_nominal(self):
+        self.assertEqual(config.ALIMENTACION_PESO_FIJO_G, 10.0)
+        self.assertEqual(config.ALIMENTACION_PESO_MAX_G, 990.0)
+        self.assertAlmostEqual(config.ALIMENTACION_FACTOR_NOMINAL, 0.001 * 128 / 0.5 * 2 ** 23 / 1000, places=1)
+
+    def test_sin_factor_guardado_usa_el_nominal_y_no_espera_pesa(self):
+        self.arrancar()
+        self.avanzar(20, 20)                             # tara con el vaso puesto
+        self.assertEqual(self.c.calibracion.tara, 1000)
+        self.assertEqual(self.c.calibracion.factor, 10.0)
+        self.assertEqual(self.c.estado()["factor"], "nominal")
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+        self.assertTrue(self.c.estado()["calibrado"])
+        self.assertEqual(self.almacen.guardados, [], "el nominal no se guarda como calibracion")
+
+    def test_pesa_neto_sobre_el_vaso(self):
+        self.arrancar()
+        self.avanzar(20, 20)
+        self.sensor.crudo = crudo_de(120)                # biberon de 120 g en el vaso
+        self.pesar("inicial")
+        self.assertEqual(self.solo_pesos()[0]["datos"]["gramos"], 120.0)
+
+    def test_con_el_cableado_invertido_el_peso_sigue_siendo_positivo(self):
+        self.arrancar()
+        self.avanzar(20, 20)
+        self.sensor.crudo = 1000 - 120 * 10              # A+/A- al reves: baja al cargar
+        self.pesar("final")
+        self.assertEqual(self.solo_pesos()[0]["datos"]["gramos"], 120.0)
+
+    def test_el_factor_guardado_tiene_prioridad(self):
+        self.arrancar(almacen=FakeAlmacen(7.5))
+        self.assertEqual((self.c.calibracion.factor, self.c.estado()["factor"]), (7.5, "guardado"))
+
+    def test_una_calibracion_con_pesa_reemplaza_el_nominal(self):
+        self.arrancar()
+        self.avanzar(20, 20)
+        self.sensor.crudo = 1000 + 200 * 4
+        self.c.calibrar(200, self.t)
+        self.terminar_captura()
+        self.assertEqual((self.c.calibracion.factor, self.c.estado()["factor"]), (4.0, "calibrado"))
+        self.assertEqual(self.almacen.guardados, [4.0])
+        self.sensor.crudo = 1000 - 50 * 4                # con factor real el signo cuenta
+        self.pesar("control")
+        self.assertEqual(self.solo_pesos()[0]["datos"]["gramos"], 0.0)
+
+    def test_si_la_tara_del_arranque_falla_se_reintenta(self):
+        self.arrancar(sensor=FakeSensor(listo=False))
+        espera = self.cfg.ALIMENTACION_CAPTURA_TIMEOUT_MS
+        self.avanzar(20, espera // 20 + 2)               # vence la primera tara
+        self.assertFalse(self.c.captura_activa())
+        self.assertIsNone(self.c.calibracion.tara)
+        self.sensor.esta_listo = True                    # el HX711 ya responde
+        self.avanzar(20, self.cfg.ALIMENTACION_REINTENTO_TARA_MS // 20 + 20)
+        self.assertEqual(self.c.calibracion.tara, 1000)
+        self.assertTrue(self.c.estado()["calibrado"])
+
+    def test_una_tara_manual_fallida_no_se_reintenta_sola(self):
+        self.crear(sensor=FakeSensor(listo=False), almacen=FakeAlmacen(None), ALIMENTACION_FACTOR_NOMINAL=10.0)
+        self.c.tarar(self.t)
+        self.avanzar(20, self.cfg.ALIMENTACION_CAPTURA_TIMEOUT_MS // 20 + 2)
+        self.sensor.esta_listo = True
+        self.avanzar(20, self.cfg.ALIMENTACION_REINTENTO_TARA_MS // 20 + 20)
+        self.assertIsNone(self.c.calibracion.tara)
+        self.assertEqual(self.sensor.lecturas, 0)
 
 
 class TemperaturaTests(ControlBase):
