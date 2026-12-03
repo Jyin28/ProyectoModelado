@@ -181,7 +181,7 @@ function PanelToma({ dispositivoId, controles }: Props) {
       )}
 
       <h3>Historial de tomas</h3>
-      <HistorialTomas tomas={tomas} recibidoEn={recibidoEn} alCorregir={refrescar} />
+      <HistorialTomas tomas={tomas} recibidoEn={recibidoEn} />
     </section>
   )
 }

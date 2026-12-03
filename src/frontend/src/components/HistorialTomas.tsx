@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   NOMBRE_CAMPO,
   NOMBRE_ESTADO_TOMA,
@@ -6,18 +5,15 @@ import {
   type Toma,
 } from '../models/alimentacion.ts'
 import {
-  camposCorregibles,
   duracionVisibleS,
   formatearDuracion,
   formatearGramos,
 } from '../utils/alimentacion.ts'
 import { formatearHoraCR } from '../utils/tiempo.ts'
-import FormularioCorreccionToma from './FormularioCorreccionToma.tsx'
 
 type Props = {
   tomas: Toma[]
   recibidoEn: number
-  alCorregir: () => void
 }
 
 function textoCorreccion(c: CorreccionToma): string {
@@ -27,18 +23,16 @@ function textoCorreccion(c: CorreccionToma): string {
 }
 
 /**
- * Tomas registradas con sus gramos, duración activa y correcciones. Las
- * correcciones conservan el valor anterior: nunca se borra el original.
+ * Tomas registradas con sus gramos, duración activa y las correcciones que
+ * ya tengan guardadas (con su valor anterior).
  */
-function HistorialTomas({ tomas, recibidoEn, alCorregir }: Props) {
-  const [abierta, setAbierta] = useState<string | null>(null)
+function HistorialTomas({ tomas, recibidoEn }: Props) {
   if (tomas.length === 0) return <p>Todavía no hay tomas registradas.</p>
 
   return (
     <ul aria-label="Tomas registradas">
       {tomas.map((t) => {
         const duracion = duracionVisibleS(t, recibidoEn, recibidoEn)
-        const puedeCorregir = camposCorregibles(t).length > 0
         return (
           <li key={t.id} data-estado={t.estado}>
             <p>
@@ -58,20 +52,6 @@ function HistorialTomas({ tomas, recibidoEn, alCorregir }: Props) {
                   <li key={i}>{textoCorreccion(c)}</li>
                 ))}
               </ul>
-            )}
-            {puedeCorregir && abierta !== t.id && (
-              <button type="button" onClick={() => setAbierta(t.id)}>
-                Corregir peso
-              </button>
-            )}
-            {puedeCorregir && abierta === t.id && (
-              <FormularioCorreccionToma
-                toma={t}
-                alCorregir={() => {
-                  setAbierta(null)
-                  alCorregir()
-                }}
-              />
             )}
           </li>
         )

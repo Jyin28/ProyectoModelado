@@ -345,58 +345,8 @@ describe('Alimentación: correcciones', () => {
     expect(filas[1]).toHaveTextContent(/Peso inicial: de sin valor a 200 g\. Autor: Otro dueño\..*08:25:00\. Motivo: se perdió el pesaje/)
   })
 
-  it('el motivo es obligatorio y sin él no se envía nada', async () => {
-    const corregir = vi.fn(() => ok(COMPLETA))
-    abrir({ alimentacion: { listarTomas: () => lista(COMPLETA), corregir } })
-    const p = await panelToma()
-    await clic(p, 'Corregir peso')
-    const form = await within(p).findByRole('form', { name: 'Corregir peso de la toma' })
-    fireEvent.change(within(form).getByLabelText('Peso corregido (g)'), { target: { value: '140' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Guardar corrección' }))
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Explica el motivo de la corrección')
-    expect(corregir).not.toHaveBeenCalled()
-  })
-
-  it('un peso inválido no se envía', async () => {
-    const corregir = vi.fn(() => ok(COMPLETA))
-    abrir({ alimentacion: { listarTomas: () => lista(COMPLETA), corregir } })
-    const p = await panelToma()
-    await clic(p, 'Corregir peso')
-    const form = await within(p).findByRole('form', { name: 'Corregir peso de la toma' })
-    fireEvent.change(within(form).getByLabelText('Peso corregido (g)'), { target: { value: '-4' } })
-    fireEvent.change(within(form).getByLabelText('Motivo de la corrección'), { target: { value: 'x' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Guardar corrección' }))
-    expect(await within(form).findByRole('alert')).toHaveTextContent('Escribe el peso en gramos')
-    expect(corregir).not.toHaveBeenCalled()
-  })
-
-  it('una corrección válida llama al servicio con campo, valor y motivo', async () => {
-    const corregir = vi.fn(() => ok(COMPLETA))
-    abrir({ alimentacion: { listarTomas: () => lista(COMPLETA), corregir } })
-    const p = await panelToma()
-    await clic(p, 'Corregir peso')
-    const form = await within(p).findByRole('form', { name: 'Corregir peso de la toma' })
-    fireEvent.change(within(form).getByLabelText('Peso a corregir'), { target: { value: 'peso_final_g' } })
-    fireEvent.change(within(form).getByLabelText('Peso corregido (g)'), { target: { value: '140,5' } })
-    fireEvent.change(within(form).getByLabelText('Motivo de la corrección'), { target: { value: ' balanza movida ' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Guardar corrección' }))
-    await waitFor(() => expect(corregir).toHaveBeenCalledWith(TOMA_ID, 'peso_final_g', 140.5, 'balanza movida'))
-  })
-
-  it('un rechazo del servidor se muestra y el formulario sigue abierto', async () => {
-    const corregir = vi.fn(() => falla<Toma>('El peso corregido no es válido para esta toma.'))
-    abrir({ alimentacion: { listarTomas: () => lista(COMPLETA), corregir } })
-    const p = await panelToma()
-    await clic(p, 'Corregir peso')
-    const form = await within(p).findByRole('form', { name: 'Corregir peso de la toma' })
-    fireEvent.change(within(form).getByLabelText('Peso corregido (g)'), { target: { value: '900' } })
-    fireEvent.change(within(form).getByLabelText('Motivo de la corrección'), { target: { value: 'prueba' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Guardar corrección' }))
-    expect(await within(form).findByRole('alert')).toHaveTextContent('El peso corregido no es válido para esta toma.')
-  })
-
-  it('una toma en preparación no se puede corregir', async () => {
-    abrir({ alimentacion: { listarTomas: () => lista(toma()) } })
+  it('el historial ya no ofrece corregir el peso', async () => {
+    abrir({ alimentacion: { listarTomas: () => lista(COMPLETA) } })
     const p = await panelToma()
     await within(p).findByRole('list', { name: 'Tomas registradas' })
     expect(within(p).queryByRole('button', { name: 'Corregir peso' })).not.toBeInTheDocument()
