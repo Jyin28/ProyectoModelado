@@ -11,7 +11,7 @@ import './paginas.css'
 import './PaginaProductos.css'
 
 /**
- * Pantalla de inicio: la habitación completa, con un botón sobre cada objeto.
+ * Pantalla de inicio: la habitación completa; cada objeto es su propio botón.
  * Tocar un objeto solo navega; los ajustes se consultan en la vista de cada
  * producto antes de enviar cualquier orden.
  */
@@ -22,7 +22,7 @@ function PaginaProductos() {
   return (
     <section className="pagina pagina-productos" aria-labelledby="titulo-productos">
       <h1 id="titulo-productos">Productos</h1>
-      <p>Toca un objeto de la habitación para abrir su producto.</p>
+      <p>Busca los objetos de la habitación y tócalos para abrir su producto. ¿No los encuentras? Pide una pista.</p>
       <EscenaInteractiva
         imagen={IMAGEN_HABITACION}
         puntos={ACCESOS_PRODUCTOS.map((a) => ({ ...a }))}

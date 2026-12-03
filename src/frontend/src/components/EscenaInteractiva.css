@@ -1,8 +1,6 @@
 .escena {
   position: relative;
   width: 100%;
-  /* La escena es el contenedor de consulta: el ancho decide qué centros se usan. */
-  container-type: inline-size;
   overflow: hidden;
   background: var(--card-bg);
 }
@@ -14,57 +12,77 @@
   user-select: none;
 }
 
-.escena-punto {
+/*
+ * Cada objeto ocupa toda la escena pero no recibe el puntero: solo sus piezas
+ * recortadas lo reciben, así que el toque cuenta únicamente sobre el dibujo.
+ */
+.escena-objeto {
   position: absolute;
-  left: var(--x);
-  top: var(--y);
-  transform: translate(-50%, -50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
+  inset: 0;
+  margin: 0;
   padding: 0;
-  color: var(--accent-strong);
-  background: rgb(255 253 248 / 94%);
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px rgb(255 253 248 / 55%), var(--sombra);
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  pointer-events: none;
   text-decoration: none;
+  outline: none;
+}
+
+/* El halo va por fuera del recorte: un filtro dentro de clip-path se recortaría. */
+.escena-halo {
+  position: absolute;
+  inset: 0;
+  transform-origin: var(--x) var(--y);
+  transition: filter 0.2s, transform 0.2s;
+}
+
+.escena-pieza {
+  position: absolute;
+  inset: 0;
+  background: var(--imagen) 0 0 / 100% 100% no-repeat;
+  pointer-events: auto;
   cursor: pointer;
-  transition: transform 0.15s, background-color 0.15s;
 }
 
-/* Pantallas estrechas: la cuna se desplaza por el barrote izquierdo. */
-@container (max-width: 499px) {
-  .escena-punto {
-    left: var(--xc, var(--x));
-    top: var(--yc, var(--y));
+.escena-objeto:hover .escena-halo,
+.escena-objeto[aria-pressed='true'] .escena-halo {
+  filter: brightness(1.1) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff)
+    drop-shadow(0 0 8px var(--accent));
+  transform: scale(1.03);
+}
+
+.escena-objeto:active .escena-halo {
+  transform: scale(0.99);
+}
+
+/* Teclado: contorno oscuro y halo, para que se vea sobre la pared clara. */
+.escena-objeto:focus-visible .escena-halo {
+  filter: brightness(1.1) drop-shadow(0 0 1px var(--text)) drop-shadow(0 0 1px var(--text))
+    drop-shadow(0 0 1px var(--text)) drop-shadow(0 0 8px var(--accent));
+  transform: scale(1.03);
+}
+
+/* Pista: todos los objetos laten un momento, como en los juegos de buscar objetos. */
+.escena-con-pista .escena-halo {
+  animation: escena-latido 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes escena-latido {
+  from {
+    filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px var(--accent));
   }
-}
-
-.escena-punto:hover,
-.escena-punto[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--accent-contraste);
-  transform: translate(-50%, -50%) scale(1.08);
-}
-
-.escena-punto:active {
-  transform: translate(-50%, -50%) scale(0.96);
-}
-
-.escena-punto:focus-visible {
-  outline: 3px solid var(--text);
-  outline-offset: 3px;
+  to {
+    filter: brightness(1.12) drop-shadow(0 0 2px #fff) drop-shadow(0 0 12px var(--accent));
+  }
 }
 
 .escena-etiqueta {
   position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
   padding: 2px 8px;
   white-space: nowrap;
   font-size: 0.8rem;
@@ -76,21 +94,49 @@
   transition: opacity 0.15s;
 }
 
-.escena-punto:hover .escena-etiqueta,
-.escena-punto:focus-visible .escena-etiqueta {
+.escena-objeto:hover .escena-etiqueta,
+.escena-objeto:focus-visible .escena-etiqueta,
+.escena-objeto[aria-pressed='true'] .escena-etiqueta,
+.escena-con-pista .escena-etiqueta {
   opacity: 1;
 }
 
-/* Con espacio suficiente, el nombre de cada objeto está siempre a la vista. */
-@container (min-width: 700px) {
-  .escena-etiqueta {
-    opacity: 1;
-  }
+.escena-boton-pista {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--accent-strong);
+  background: rgb(255 253 248 / 92%);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  box-shadow: var(--sombra-suave);
+  cursor: pointer;
+}
+
+.escena-boton-pista:hover {
+  background: var(--accent-suave);
+}
+
+.escena-boton-pista:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .escena-punto,
+  .escena-halo,
   .escena-etiqueta {
     transition: none;
+  }
+
+  .escena-con-pista .escena-halo {
+    animation: none;
+    filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 8px var(--accent));
   }
 }
