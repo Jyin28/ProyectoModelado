@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,26 +61,24 @@ describe('Productos: habitación interactiva', () => {
     expect(ruta()).toBe(destino)
   })
 
-  it('en pantallas estrechas solo la cuna cambia de centro, hacia la izquierda y sin tocar al colchón', () => {
-    const conCompacto = ACCESOS_PRODUCTOS.filter((a) => a.compacto)
-    expect(conCompacto.map((a) => a.id)).toEqual(['cuna'])
-    const cuna = ACCESOS_PRODUCTOS.find((a) => a.id === 'cuna')!
-    expect(cuna.compacto!.x).toBeLessThan(cuna.x)
-
-    // A 360 px de ancho (escena a pantalla completa) la imagen mide 202,6 px de alto.
-    const W = 360
-    const H = (W * 941) / 1672
-    const px = (a: { x: number; y: number }) => ({ x: (a.x / 100) * W, y: (a.y / 100) * H })
-    const centro = (a: (typeof ACCESOS_PRODUCTOS)[number]) => (a.compacto && W < 500 ? a.compacto : a)
-    // Las áreas de 44 px solo se tocan si ambos desplazamientos son menores que 44.
-    for (let i = 0; i < ACCESOS_PRODUCTOS.length; i++) {
-      for (let j = i + 1; j < ACCESOS_PRODUCTOS.length; j++) {
-        const a = px(centro(ACCESOS_PRODUCTOS[i]))
-        const b = px(centro(ACCESOS_PRODUCTOS[j]))
-        const separacion = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
-        expect(separacion, `${ACCESOS_PRODUCTOS[i].id} y ${ACCESOS_PRODUCTOS[j].id}`).toBeGreaterThanOrEqual(44)
+  it('cada objeto tiene un contorno dentro de la imagen, con al menos tres vértices', () => {
+    for (const acceso of ACCESOS_PRODUCTOS) {
+      expect(acceso.formas.length, acceso.id).toBeGreaterThan(0)
+      for (const forma of acceso.formas) {
+        expect(forma.length, acceso.id).toBeGreaterThanOrEqual(3)
+        for (const [x, y] of forma) {
+          expect(x, acceso.id).toBeGreaterThanOrEqual(0)
+          expect(x, acceso.id).toBeLessThanOrEqual(IMAGEN_HABITACION.ancho)
+          expect(y, acceso.id).toBeGreaterThanOrEqual(0)
+          expect(y, acceso.id).toBeLessThanOrEqual(IMAGEN_HABITACION.alto)
+        }
       }
     }
+  })
+
+  it('el colchón va después de la cuna para quedar encima de ella', () => {
+    const ids = ACCESOS_PRODUCTOS.map((a) => a.id)
+    expect(ids.indexOf('colchon')).toBeGreaterThan(ids.indexOf('cuna'))
   })
 
   it('debajo ofrece los mismos cinco accesos con sus nombres', () => {
@@ -225,13 +223,37 @@ describe('Funciones de un producto', () => {
 })
 
 describe('Escena interactiva', () => {
-  it('cada punto tiene nombre accesible (el tamaño de 44 px se comprobó en el navegador)', () => {
-    render(
-      <EscenaInteractiva
-        imagen={{ src: '/x.png', ancho: 100, alto: 50, alt: 'x' }}
-        puntos={[{ id: 'a', etiqueta: 'Aparato', icono: 'peso', x: 10, y: 20, alSeleccionar: () => {} }]}
-      />,
-    )
-    expect(screen.getByRole('button', { name: 'Aparato' })).toBeInTheDocument()
+  const imagen = { src: '/x.png', ancho: 100, alto: 50, alt: 'x' }
+  const punto = {
+    id: 'a',
+    etiqueta: 'Aparato',
+    icono: 'peso' as const,
+    x: 10,
+    y: 20,
+    formas: [[[0, 0], [50, 0], [50, 25]] as const, [[60, 30], [80, 30], [80, 50]] as const],
+  }
+
+  it('cada objeto tiene nombre accesible y una pieza recortada por contorno', () => {
+    render(<EscenaInteractiva imagen={imagen} puntos={[{ ...punto, alSeleccionar: () => {} }]} />)
+    const boton = screen.getByRole('button', { name: 'Aparato' })
+    const piezas = boton.querySelectorAll<HTMLElement>('.escena-pieza')
+    expect(piezas).toHaveLength(2)
+    expect(piezas[0].style.clipPath).toBe('polygon(0% 0%, 50% 0%, 50% 50%)')
+    expect(piezas[1].style.clipPath).toBe('polygon(60% 60%, 80% 60%, 80% 100%)')
+  })
+
+  it('la pista resalta todos los objetos y se apaga sola', () => {
+    vi.useFakeTimers()
+    try {
+      render(<EscenaInteractiva imagen={imagen} puntos={[{ ...punto, alSeleccionar: () => {} }]} />)
+      const pista = screen.getByRole('button', { name: 'Pista' })
+      fireEvent.click(pista)
+      expect(pista).toHaveAttribute('aria-pressed', 'true')
+      expect(pista.parentElement).toHaveClass('escena-con-pista')
+      act(() => vi.advanceTimersByTime(2500))
+      expect(pista).toHaveAttribute('aria-pressed', 'false')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

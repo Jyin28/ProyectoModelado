@@ -1,14 +1,14 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
-import type { ImagenProducto, PuntoEscena } from '../models/productos.ts'
+import type { ImagenProducto, PuntoEscena, Vertice } from '../models/productos.ts'
 import Icono from './Icono.tsx'
 import './EscenaInteractiva.css'
 
 export type PuntoActivable = PuntoEscena & {
-  /** Con ruta, el botón es un enlace; sin ruta, llama a alSeleccionar. */
+  /** Con ruta, el objeto es un enlace; sin ruta, llama a alSeleccionar. */
   ruta?: string
   alSeleccionar?: () => void
-  /** Marca el punto como el panel abierto. */
+  /** Marca el objeto como el panel abierto. */
   activo?: boolean
 }
 
@@ -19,31 +19,41 @@ type Props = {
   alFallar?: () => void
 }
 
-type EstiloPunto = CSSProperties & Record<`--${string}`, string>
+type EstiloVariables = CSSProperties & Record<`--${string}`, string>
 
-function estiloPunto(p: PuntoEscena): EstiloPunto {
-  const estilo: EstiloPunto = { '--x': `${p.x}%`, '--y': `${p.y}%` }
-  if (p.compacto) {
-    estilo['--xc'] = `${p.compacto.x}%`
-    estilo['--yc'] = `${p.compacto.y}%`
-  }
-  return estilo
+/** Tiempo que la pista deja resaltados todos los objetos. */
+const DURACION_PISTA_MS = 2500
+
+function poligono(forma: readonly Vertice[], imagen: ImagenProducto): string {
+  const pct = (v: number, total: number) => `${+((v / total) * 100).toFixed(3)}%`
+  const vertices = forma.map(([x, y]) => `${pct(x, imagen.ancho)} ${pct(y, imagen.alto)}`)
+  return `polygon(${vertices.join(', ')})`
 }
 
 /**
- * Imagen con botones HTML superpuestos. El contenedor tiene la misma
- * proporción que la imagen (aspect-ratio) y la imagen lo llena sin recorte,
- * así que los porcentajes apuntan siempre a la misma pieza, también al rotar
- * el teléfono. Los botones miden al menos 44 × 44 px.
+ * Escena al estilo de los juegos de buscar objetos: cada objeto de la imagen
+ * es su propio botón. Cada pieza es una copia de la imagen recortada con el
+ * contorno del objeto (clip-path), así que solo el dibujo recibe el toque y,
+ * al pasar el puntero o enfocar, se ilumina con un halo que sigue su forma.
+ * El contenedor tiene la proporción de la imagen, por lo que los contornos en
+ * porcentaje coinciden a cualquier ancho.
  */
 function EscenaInteractiva({ imagen, puntos, alFallar }: Props) {
   const [fallo, setFallo] = useState(false)
+  const [pista, setPista] = useState(false)
+
+  useEffect(() => {
+    if (!pista) return
+    const temporizador = setTimeout(() => setPista(false), DURACION_PISTA_MS)
+    return () => clearTimeout(temporizador)
+  }, [pista])
+
   if (fallo) return null
 
   return (
     <div
-      className="escena"
-      style={{ aspectRatio: `${imagen.ancho} / ${imagen.alto}` }}
+      className={pista ? 'escena escena-con-pista' : 'escena'}
+      style={{ aspectRatio: `${imagen.ancho} / ${imagen.alto}`, '--imagen': `url("${imagen.src}")` } as EstiloVariables}
     >
       <img
         className="escena-imagen"
@@ -58,9 +68,14 @@ function EscenaInteractiva({ imagen, puntos, alFallar }: Props) {
         }}
       />
       {puntos.map((p) => {
+        const estilo: EstiloVariables = { '--x': `${p.x}%`, '--y': `${p.y}%` }
         const contenido = (
           <>
-            <Icono nombre={p.icono} tamano={22} />
+            {p.formas.map((forma, i) => (
+              <span key={i} className="escena-halo" aria-hidden="true">
+                <span className="escena-pieza" style={{ clipPath: poligono(forma, imagen) }} />
+              </span>
+            ))}
             <span className="escena-etiqueta" aria-hidden="true">
               {p.etiqueta}
             </span>
@@ -70,8 +85,8 @@ function EscenaInteractiva({ imagen, puntos, alFallar }: Props) {
           <Link
             key={p.id}
             to={p.ruta}
-            className="escena-punto"
-            style={estiloPunto(p)}
+            className="escena-objeto"
+            style={estilo}
             aria-label={p.etiqueta}
             data-punto={p.id}
           >
@@ -81,8 +96,8 @@ function EscenaInteractiva({ imagen, puntos, alFallar }: Props) {
           <button
             key={p.id}
             type="button"
-            className="escena-punto"
-            style={estiloPunto(p)}
+            className="escena-objeto"
+            style={estilo}
             aria-label={p.etiqueta}
             aria-haspopup="dialog"
             aria-pressed={p.activo ?? false}
@@ -93,6 +108,15 @@ function EscenaInteractiva({ imagen, puntos, alFallar }: Props) {
           </button>
         )
       })}
+      <button
+        type="button"
+        className="escena-boton-pista"
+        aria-pressed={pista}
+        onClick={() => setPista(true)}
+      >
+        <Icono nombre="figuras" tamano={18} />
+        Pista
+      </button>
     </div>
   )
 }
