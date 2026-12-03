@@ -46,7 +46,7 @@ Commits: `git log feat/fase9-alimentacion..feat/fase10-historial`.
 |---|---|---|
 | `historial.test.mjs` (PGlite) | Permisos (sin sesión, ajeno, bebé inexistente), intervalo inválido, intervalo vacío, dos bebés separados, reasignación a mitad del intervalo, ambiente en dos registros con unidad, límites del intervalo, movimiento sin doble conteo, datos de toma con corrección, foto solo para dueño, noche que cruza la medianoche en Costa Rica, tope de 20000 con `truncado`, solo lectura | RLS ni funciones en un Supabase real; rendimiento (fase 11) |
 | `historial-utils.test.ts` | Conversión de Costa Rica a UTC, noche que cruza la medianoche, conteo por hora con el caso 08:15, 08:59 y 09:00, «sin datos» frente a «0», cortes de línea, reducción que conserva extremos, resumen, filas y encabezados del Excel | — |
-| `historial-excel.test.ts` | Un .xlsx real generado con la librería, descomprimido y leído: encabezados de DEC-06, una fila por registro, valores de toma, fecha y hora de Costa Rica, solo encabezados en un período vacío, sin fotos ni enlaces | Que Excel o LibreOffice lo abran; la descarga en un navegador real |
+| `historial-excel.test.ts` | Un .xlsx real generado con la librería, descomprimido y leído: encabezados de DEC-06, una fila por registro, valores de toma, fecha y hora de Costa Rica, solo encabezados en un período vacío, sin fotos ni enlaces · Desde el 2026-12-02 también lee la hoja como matriz y compara cada celda con `filasExcel`, y comprueba las celdas vacías (ver §9) | La descarga en un navegador real (que Excel lo abra quedó comprobado en §9) |
 | `historial-servicio.test.ts` y `historial-pagina.test.tsx` | Llamada con el intervalo en UTC, mensajes fijos, descarte de respuestas mal formadas, bebé elegido y sus datos, intervalo vacío, resultado parcial sin exportar, foto con enlace, botón de exportar | Una sesión ni una base reales; el dibujo de los gráficos en un navegador (en jsdom solo se verifica la tabla equivalente) |
 
 Todo es evidencia simulada (S). Nada es físico (F).
@@ -74,7 +74,7 @@ Detalle en [`matriz-hu-ca.md`](matriz-hu-ca.md): los 16 criterios de HU-24 a HU-
 | Elemento | Qué falta |
 |---|---|
 | Supabase real | Autorización para aplicar la migración 000800 y probar `historial_bebe` contra la API real |
-| Navegador | Abrir el .xlsx en Excel o LibreOffice y revisar los gráficos a 360 y 1280 px (fase 11) |
+| Navegador | Descargar el .xlsx desde la web con datos reales y revisar los gráficos a 360 y 1280 px (fase 11). La apertura en Excel ya se comprobó (§9) |
 | Datos reales | Registros de dispositivos físicos para la conciliación final |
 
 ## 8. Archivos
@@ -84,3 +84,27 @@ Creados: `supabase/migrations/20261118000800_historial.sql`, `supabase/tests/{_b
 Modificados: `supabase/package.json`, `supabase/tests/notificador.test.mjs`, `src/frontend/{package.json, package-lock.json}`, `src/frontend/src/pages/PaginaHistorial.tsx`, `src/frontend/src/components/ProveedorServicios.tsx`, `src/frontend/src/services/{noConfigurado, ordenes, tipos}.ts`, `src/frontend/src/utils/tiempo.ts`, `docs/Sprint4/matriz-hu-ca.md`.
 
 No se creó nada en `cuna-inteligente-dev`. No se leyó ni guardó ningún secreto. No se modificó documentación protegida. No se hizo push.
+
+## 9. Excel real (HU-27) · 2026-12-02
+
+Rama `feat/hu27-excel-verificado`. Ya hay Microsoft Excel instalado en el equipo de desarrollo.
+
+**Procedimiento.** Una prueba temporal (no versionada) llamó a `generarXlsx(filasExcel(...))` con tres casos fijos y guardó los archivos: `con-registros.xlsx` (una toma completa, una foto con ruta y una temperatura ambiente), `vacio.xlsx` (ningún registro) y `con-foto.xlsx` (solo la foto). Un script de PowerShell abrió cada archivo con Excel por COM (`Excel.Application`, solo lectura, sin guardar) y leyó la hoja.
+
+**Resultado (Excel 16.0, build 20625):**
+
+| Archivo | Hojas | Filas × columnas | Hipervínculos | Formas | Imágenes | Vínculos externos |
+|---|---|---|---|---|---|---|
+| `con-registros.xlsx` | 1 («Historial») | 4 × 12 | 0 | 0 | 0 | 0 |
+| `vacio.xlsx` | 1 («Historial») | 1 × 12 | 0 | 0 | 0 | 0 |
+| `con-foto.xlsx` | 1 («Historial») | 2 × 12 | 0 | 0 | 0 | 0 |
+
+- Fila 1 en los tres: `fecha | hora | evento | bebe_id | dispositivo_id | descripcion | valor | unidad | peso_inicial_g | peso_final_g | cantidad_g | duracion_s`.
+- Toma: `2026-11-18 | 21:30:15 | toma_completa | bebe-luna | cuna-alimentacion-01 | Toma completada | 60 | g | 250 | 190 | 60 | 900` (hora de Costa Rica de `2026-11-19T03:30:15Z`).
+- Foto: `valor`, `unidad` y las cuatro columnas de toma vacías; la ruta `…/x.jpg` no aparece en el archivo.
+- Medición: `descripcion` y las cuatro columnas de toma vacías; `24.5 | °C`.
+- Período vacío: solo la fila de encabezados.
+
+**Pruebas automáticas reforzadas** (`tests/historial-excel.test.ts`, 8 pruebas): matriz de celdas igual a `filasExcel` fila por fila, encabezados exactos y en orden, celdas vacías en lo que no aplica y ausencia de `drawing`, `hyperlink`, `HYPERLINK(` y relaciones `TargetMode="External"`. `npm run lint` (solo el aviso previo de `useColchonPico.ts`), `npm run build` y `npm run test` (33 archivos, 432 pruebas) pasan.
+
+**Qué no acredita.** La descarga desde un navegador con una sesión y datos reales de Supabase, ni que lo exportado coincida con lo almacenado en `cuna-inteligente-dev` (CA-27.4). Por eso CA-27.3 a CA-27.5 siguen parciales; CA-27.1 y CA-27.2 quedan verificados.

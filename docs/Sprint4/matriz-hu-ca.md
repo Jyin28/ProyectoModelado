@@ -167,7 +167,8 @@ Son 4 + 7 + 4 + 4 = 19 criterios, todos con prueba simulada (S) y ninguno verifi
 | CA-26.2 | `resumirNoche`: cantidad de movimientos y hora de mayor actividad (`tests/historial-utils.test.ts`). | S | parcial | Sin datos reales. |
 | CA-26.3 | `conteoPorHora`: 08:15 y 08:59 cuentan en [08:00, 09:00) y 09:00 en [09:00, 10:00) (`tests/historial-utils.test.ts`); histograma (`GraficoEventosPorHora.tsx`) y líneas con fecha, hora y unidad (`GraficoMediciones.tsx`); el servidor entrega el intervalo [desde, hasta). | S | parcial | El dibujo en un navegador real no se comprobó (solo la tabla equivalente en jsdom). |
 | CA-26.4 | Una hora sin ningún registro es «Sin datos» y una con mediciones y sin eventos es «0»; las líneas se cortan ante un hueco de más de 30 min (`tests/historial-utils.test.ts`). | S | parcial | El umbral de 30 min para un hueco es una decisión de la fase 10 que conviene confirmar. |
-| CA-27.1 a CA-27.5 | `BotonExportar.tsx`, `utils/excel.ts` y `utils/historial.ts` (`filasExcel`); `tests/historial-excel.test.ts` genera el .xlsx con `write-excel-file`, lo descomprime y comprueba encabezados de DEC-06, una fila por registro, valores de toma, fecha y hora de Costa Rica, intervalo vacío con solo encabezados y ausencia de fotos y enlaces; no se exporta un resultado truncado. | S | parcial | El archivo no se abrió en Excel real ni se probó la descarga en un navegador real. Los valores de las filas salen de la misma consulta del historial. |
+| CA-27.1 y CA-27.2 | `utils/excel.ts` y `utils/historial.ts` (`filasExcel`); `tests/historial-excel.test.ts` (encabezados exactos de DEC-06 en orden, sin dibujos, imágenes, hipervínculos ni relaciones externas) · 2026-12-02: tres .xlsx generados por `generarXlsx` abiertos en **Microsoft Excel 16.0 (build 20625)** por COM: 1 hoja «Historial», 12 encabezados en fila 1, solo datos, 0 hipervínculos, 0 formas, 0 imágenes, 0 vínculos externos ([`validacion-fase10.md`](validacion-fase10.md) §9). | S | verificado | Datos de prueba fijos; el formato del archivo no depende de Supabase. |
+| CA-27.3 a CA-27.5 | `BotonExportar.tsx` exporta el bebé y el intervalo elegidos en `PaginaHistorial.tsx` (no exporta un resultado truncado); `tests/historial-excel.test.ts` lee la hoja como matriz y compara cada celda con `filasExcel` (N registros → N + 1 filas), comprueba celdas vacías en los campos que no aplican y un período vacío con solo encabezados · 2026-12-02: en Excel real, 3 registros → 4 filas con los mismos valores, celdas vacías donde no aplica (foto: valor, unidad y datos de toma; medición: descripción y datos de toma) y período vacío → 1 fila de encabezados. | S | parcial | Falta la descarga desde un navegador con un bebé y un período reales de Supabase y la comparación con lo almacenado (CA-27.4). |
 
 ## HU-28 a HU-30 · Recuperación, maqueta y rendimiento (fases 11 y 12)
 
@@ -221,8 +222,8 @@ Conteo de los 145 criterios del PDF, expandiendo las filas agrupadas (comprobado
 
 | Estado | Criterios |
 |---|---|
-| verificado | 3 (CA-31.1, CA-32.2, CA-32.4; los tres solo con evidencia documental) |
-| parcial | 139 |
+| verificado | 5 (CA-31.1, CA-32.2, CA-32.4 con evidencia documental; CA-27.1 y CA-27.2 con el archivo abierto en Excel real) |
+| parcial | 137 |
 | pendiente | 3 |
 | bloqueado | 0 |
 | **Total** | **145** |
