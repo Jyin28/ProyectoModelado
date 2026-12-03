@@ -103,9 +103,9 @@ class LogicaTests(unittest.TestCase):
 
     def test_temperatura_informable(self):
         self.assertEqual(logica.temperatura_informable(37.456), 37.46)
-        self.assertEqual(logica.temperatura_informable(-40), -40)
-        self.assertEqual(logica.temperatura_informable(80), 80)
-        for malo in (80.1, -40.1, 85.0, None, float("nan"), float("inf"), "37", True):
+        self.assertEqual(logica.temperatura_informable(-55), -55)
+        self.assertEqual(logica.temperatura_informable(125), 125)
+        for malo in (125.1, -55.1, 85.0, None, float("nan"), float("inf"), "37", True):
             self.assertIsNone(logica.temperatura_informable(malo), repr(malo))
 
 
@@ -565,38 +565,36 @@ class SinActuadoresTests(unittest.TestCase):
 
 
 class SondaTests(unittest.TestCase):
-    def test_mide_y_lee_la_temperatura_del_am2301(self):
-        class DHT:
+    def test_convierte_y_lee_la_temperatura_del_ds18b20(self):
+        class DS:
             def __init__(self):
                 self.llamadas = []
 
-            def measure(self):
-                self.llamadas.append("measure")
+            def convert_temp(self):
+                self.llamadas.append("convert_temp")
 
-            def temperature(self):
-                self.llamadas.append("temperature")
+            def read_temp(self, rom):
+                self.llamadas.append(("read_temp", rom))
                 return 36.9
 
-            def humidity(self):
-                raise AssertionError("la alimentacion no usa la humedad")
-
-        dht = DHT()
-        sonda = setup_alimentacion.SondaAM2301(dht)
+        ds = DS()
+        sonda = setup_alimentacion.SondaDS18B20(ds, b"rom-1")
         sonda.convertir()
         self.assertEqual(sonda.leer(), 36.9)
-        self.assertEqual(dht.llamadas, ["measure", "temperature"])
+        self.assertEqual(ds.llamadas, ["convert_temp", ("read_temp", b"rom-1")])
 
-    def test_si_el_am2301_no_responde_convertir_lanza_oserror(self):
-        class DHT:
-            def measure(self):
+    def test_si_el_ds18b20_no_responde_convertir_lanza_oserror(self):
+        class DS:
+            def convert_temp(self):
                 raise OSError(110)
 
         with self.assertRaises(OSError):
-            setup_alimentacion.SondaAM2301(DHT()).convertir()
+            setup_alimentacion.SondaDS18B20(DS(), b"rom").convertir()
 
-    def test_la_temperatura_usa_el_pin_del_am2301_de_la_cuna(self):
-        self.assertFalse(hasattr(config, "PIN_DS18B20"))
-        pines = (config.PIN_ALIMENTACION_DT, config.PIN_ALIMENTACION_SCK, config.PIN_AM2301)
+    def test_la_temperatura_usa_su_propio_pin_ds18b20(self):
+        self.assertEqual(config.PIN_DS18B20, 4)
+        self.assertGreater(config.ALIMENTACION_CONVERSION_TEMP_MS, 750)
+        pines = (config.PIN_ALIMENTACION_DT, config.PIN_ALIMENTACION_SCK, config.PIN_DS18B20)
         setup_alimentacion.validar_pines(pines, config.PINES_RESERVADOS_WIFI)
 
     def test_validar_pines(self):

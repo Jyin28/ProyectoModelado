@@ -1,4 +1,4 @@
-"""control_alimentacion.py - Balanza (HX711) y temperatura (AM2301, el sensor de la cuna) del biberon.
+"""control_alimentacion.py - Balanza (HX711) y temperatura (DS18B20) del biberon.
 
 Todo es no bloqueante: actualizar() se llama en cada vuelta del ciclo principal.
 Sin actuadores: no calienta, no enfria ni suministra alimento (CA-23.4).

@@ -14,7 +14,7 @@ DEVICE_ID = "pico-figuras-colchon-01"
 #   "figuras" los seis LED
 #   "habitacion" sensor de puerta (reed) y PIR del cuarto
 #   "juego"   cinco botones con luz y un buzzer (funciona sin red)
-#   "alimentacion" balanza (HX711) y temperatura del biberon con el AM2301 de la cuna (PIN_AM2301)
+#   "alimentacion" balanza (HX711) y temperatura del biberon con un DS18B20 (PIN_DS18B20)
 # Solo se inicializa lo del modulo elegido (ver modulo.py).
 # Los pines solo deben ser unicos DENTRO de cada modulo: la Pico atiende uno por vez.
 MODULO = "habitacion"
@@ -152,7 +152,7 @@ JUEGO_PAUSA_CICLO_MS = 10                 # pausa del ciclo con el juego habilit
 ALIMENTACION_HABILITADO = True   # solo actua con MODULO = "alimentacion"
 PIN_ALIMENTACION_DT = 17         # datos del HX711 (propuesta)
 PIN_ALIMENTACION_SCK = 16        # reloj del HX711 (propuesta)
-# La temperatura la mide el MISMO AM2301 de la cuna, en PIN_AM2301 (GP2): se pasa de un modulo a otro.
+PIN_DS18B20 = 4                  # DATA del DS18B20 (1-Wire); la placa trae la pull-up: VCC a 3V3, nunca a VBUS
 ARCHIVO_CALIBRACION_ALIMENTACION = "calibracion_alimentacion.json"   # factor propio, no el del colchon
 ALIMENTACION_MUESTRAS_PESO = 10          # lecturas promediadas en cada pesaje
 # El vaso y el tornillo (10 g) quedan SIEMPRE sobre la celda de 1 kg. La tara del
@@ -177,7 +177,7 @@ ALIMENTACION_PESA_CALIBRACION_G = 200.0  # masa de la pesa de referencia (verifi
 ALIMENTACION_AUTO_LECTURAS_ESTABLES = 3  # lecturas seguidas sin moverse para dar la pesa por puesta
 ALIMENTACION_AUTO_TOLERANCIA = 0.02      # variacion maxima entre lecturas (2 % de la carga)
 ALIMENTACION_INTERVALO_TEMP_S = 30       # una lectura de temperatura cada tanto
-ALIMENTACION_CONVERSION_TEMP_MS = 0      # el AM2301 mide al pedirlo (convertir) y no necesita espera
+ALIMENTACION_CONVERSION_TEMP_MS = 800    # espera de la conversion del DS18B20 (12 bits: 750 ms)
 ALIMENTACION_PAUSA_CICLO_MS = 20         # pausa del ciclo con la alimentacion habilitada
 
 # GPIO que usa el chip WiFi de la Pico W: no asignar a nada.
