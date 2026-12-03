@@ -2,7 +2,7 @@
 
 Estado: **implementado y probado solo con PGlite y dobles de firmware y web**. Migración: `supabase/migrations/20261118000700_alimentacion.sql` (solo archivo local; no se aplicó a `cuna-inteligente-dev`). La orden `feeding_weigh` está en [ordenes.md](ordenes.md).
 
-El módulo de alimentación es separado (`cuna-alimentacion-NN`). Tiene una celda de carga con HX711 y el mismo sensor AM2301 de la cuna (solo se usa su temperatura). **Solo pesa y mide la temperatura**: no calienta, no enfría y no suministra alimento (CA-23.4). La web conduce la toma; la Pico pesa cuando se lo piden y el peso llega como evento, nunca en la respuesta de la orden.
+El módulo de alimentación es separado (`cuna-alimentacion-NN`). Tiene una celda de carga con HX711 y un sensor de temperatura DS18B20 (1-Wire, GP4). **Solo pesa y mide la temperatura**: no calienta, no enfría y no suministra alimento (CA-23.4). La web conduce la toma; la Pico pesa cuando se lo piden y el peso llega como evento, nunca en la respuesta de la orden.
 
 ## Flujo de una toma
 

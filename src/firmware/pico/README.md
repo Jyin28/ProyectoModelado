@@ -46,13 +46,19 @@ La calibración del colchón (el factor cuentas/gramo) se guarda en la Pico en
 `calibracion.json` y se carga al arrancar, así no se repite con la pesa conocida
 al volver al módulo. La **tara no se guarda**: se toma de nuevo cada vez.
 
-La balanza de la **alimentación** se calibra sola (`ALIMENTACION_CALIBRACION_AUTO`) cuando
-no hay factor guardado en `calibracion_alimentacion.json`: al encender, con la balanza
-**vacía**, toma la tara; después espera la pesa de `ALIMENTACION_PESA_CALIBRACION_G`
-(200 g) y, cuando la lectura se mantiene estable, calcula y guarda el factor. Mientras
-espera, los pesajes responden `sin_calibracion`. Si ya hay un factor guardado no pide nada;
-para recalibrar, borra ese archivo de la Pico y reinicia. La pesa debe ser de masa
-verificada: la Pico no puede comprobar qué objeto se puso. Sin probar en hardware.
+En la balanza de la **alimentación** el vaso y el tornillo (`ALIMENTACION_PESO_FIJO_G`,
+10 g) quedan siempre sobre la celda de 1 kg. Al encender, como el colchón, toma la tara
+con el vaso puesto y **vacío**, así que los pesajes son netos (solo lo que hay dentro del
+vaso, hasta 990 g). Si la tara falla porque el HX711 no responde, se reintenta cada
+`ALIMENTACION_REINTENTO_TARA_MS` sin reiniciar. Como la celda nunca queda vacía, los 10 g
+no sirven para calibrar (habría dos incógnitas, el cero de la celda y el factor, y una
+sola lectura). Sin factor guardado en `calibracion_alimentacion.json` se usa
+`ALIMENTACION_FACTOR_NOMINAL` (2147,5 cuentas/g, teórico para una celda de 1 kg de
+1 mV/V con ganancia 128). Los gramos son **aproximados** (±10–20 % según la celda) y, como
+no se sabe hacia dónde está cableada A+/A-, se toma el valor absoluto. Un factor medido
+con una pesa conocida (`calibrar_alimentacion.py`) se guarda y reemplaza al nominal. Con
+`ALIMENTACION_FACTOR_NOMINAL = None` vuelve la calibración automática con la pesa de
+`ALIMENTACION_PESA_CALIBRACION_G`. Sin probar en hardware.
 
 ## Estructura
 

@@ -1,4 +1,4 @@
-"""control_alimentacion.py - Balanza (HX711) y temperatura (AM2301, el sensor de la cuna) del biberon.
+"""control_alimentacion.py - Balanza (HX711) y temperatura (DS18B20) del biberon.
 
 Todo es no bloqueante: actualizar() se llama en cada vuelta del ciclo principal.
 Sin actuadores: no calienta, no enfria ni suministra alimento (CA-23.4).
@@ -9,10 +9,16 @@ SIN PROBAR EN HARDWARE.
     gramos, o peso_alimentacion_fallido con el motivo. Nunca inventa un peso.
   - Cada ALIMENTACION_INTERVALO_TEMP_S mide la temperatura y deja un evento
     temperatura_biberon. Si el sensor no responde, no se informa nada.
-  - Al encender toma el cero (tara) con la balanza vacia si
-    ALIMENTACION_TARA_AL_INICIAR esta activo. El factor de calibracion se guarda
-    en un archivo propio (no comparte el del colchon).
-  - Calibracion automatica: si al encender NO hay factor guardado y
+  - Al encender toma el cero (tara) con lo que este sobre la celda, como el
+    colchon, si ALIMENTACION_TARA_AL_INICIAR esta activo. El vaso y el tornillo
+    (ALIMENTACION_PESO_FIJO_G) nunca salen, asi que quedan dentro de la tara y
+    los gramos son netos. El factor de calibracion se guarda en un archivo propio
+    (no comparte el del colchon).
+  - Factor nominal: sin factor guardado se usa ALIMENTACION_FACTOR_NOMINAL
+    (teorico, gramos aproximados). Como el signo depende de como se cablee la
+    celda (A+/A-), con ese factor se toma el valor absoluto de la diferencia: el
+    vaso no se despega, asi que la carga solo puede subir desde la tara.
+  - Calibracion automatica: si al encender NO hay factor guardado ni nominal y
     ALIMENTACION_CALIBRACION_AUTO esta activo, despues de la tara espera a que se
     ponga la pesa de ALIMENTACION_PESA_CALIBRACION_G; cuando la lectura se mantiene
     estable la usa como referencia, calcula el factor y lo guarda. Con un factor
@@ -35,10 +41,18 @@ class ControlAlimentacion:
         self._cfg = cfg
         self.calibracion = base.Calibracion()
         self._almacen = almacen
+        self.origen_factor = None      # "guardado" | "nominal" | "calibrado"
         if almacen is not None:
             self.calibracion.factor = almacen.cargar()
+            if self.calibracion.factor is not None:
+                self.origen_factor = "guardado"
+        nominal = getattr(cfg, "ALIMENTACION_FACTOR_NOMINAL", None)
+        if self.calibracion.factor is None and base.numero_valido(nominal) and nominal > 0:
+            self.calibracion.factor = float(nominal)
+            self.origen_factor = "nominal"
         self._captura = None
         self._tara_pendiente = bool(cfg.ALIMENTACION_TARA_AL_INICIAR)
+        self._reintento_tara_ms = None     # cuando fallo la tara del arranque
         # Solo la tara del arranque puede iniciar la calibracion automatica.
         self._auto_pendiente = (bool(cfg.ALIMENTACION_CALIBRACION_AUTO)
                                 and self.calibracion.factor is None
@@ -55,6 +69,7 @@ class ControlAlimentacion:
 
     def estado(self, ahora_ms=None):
         return {"calibrado": self.calibracion.calibrada,
+                "factor": self.origen_factor,
                 "captura": self._captura["tipo"] if self._captura else None,
                 "calibracion_auto": "esperando_pesa" if self._auto is not None else None,
                 "temperatura_c": self.temperatura_c,
@@ -93,6 +108,7 @@ class ControlAlimentacion:
         if self._captura is not None:
             raise ValueError("captura_en_curso")
         self._auto = None
+        self._reintento_tara_ms = None
         self._iniciar_captura("tara", ahora_ms)
         return {"pendiente": True, "accion": "tara"}
 
@@ -114,14 +130,20 @@ class ControlAlimentacion:
     def apagar(self):
         self._captura = None
         self._auto = None
+        self._reintento_tara_ms = None
         self._convirtiendo_desde = None
 
     # ---------------- ciclo ----------------
 
     def actualizar(self, ahora_ms):
+        if (self._captura is None and self._reintento_tara_ms is not None
+                and base.diferencia_ms(ahora_ms, self._reintento_tara_ms)
+                >= self._cfg.ALIMENTACION_REINTENTO_TARA_MS):
+            self._reintento_tara_ms = None
+            self._tara_pendiente = True             # como el colchon: reintenta sin reiniciar
         if self._captura is None and self._tara_pendiente:
             self._tara_pendiente = False
-            self._iniciar_captura("tara", ahora_ms)
+            self._iniciar_captura("tara", ahora_ms, arranque=True)
         if self._captura is None and self._auto is not None:
             self._iniciar_captura("auto", ahora_ms)     # otra lectura de la pesa
         if self._captura is not None:
@@ -148,8 +170,13 @@ class ControlAlimentacion:
                 causa = "lectura saturada o invalida; revisa los cables de la celda de carga (E+ E- A+ A-)"
             else:
                 causa = "el HX711 nunca dio dato listo (DT siempre en 1); revisa VCC, GND, DT y SCK"
-            print("Alimentacion: %s fallida (lectura_invalida): %s; corrige y reinicia"
-                  % (c["tipo"], causa))
+            if c.get("arranque"):
+                self._reintento_tara_ms = ahora_ms
+                siguiente = "se reintenta en %d s" % (self._cfg.ALIMENTACION_REINTENTO_TARA_MS // 1000)
+            else:
+                siguiente = "corrige y reintenta"
+            print("Alimentacion: %s fallida (lectura_invalida): %s; %s"
+                  % (c["tipo"], causa, siguiente))
 
     def _paso_captura(self, ahora_ms):
         c = self._captura
@@ -178,7 +205,7 @@ class ControlAlimentacion:
         tipo = c["tipo"]
         if tipo == "peso":
             gramos, motivo = logica.evaluar_peso(
-                self.calibracion.a_gramos(promedio), c["momento"],
+                self._a_gramos(promedio), c["momento"],
                 self._cfg.ALIMENTACION_PESO_MIN_G, self._cfg.ALIMENTACION_PESO_MAX_G)
             if gramos is None:
                 self._anotar_fallo(c["toma_id"], c["momento"], motivo, ahora_ms)
@@ -193,6 +220,11 @@ class ControlAlimentacion:
             if tipo == "tara":
                 self.calibracion.fijar_tara(promedio)
                 self.ultimo_resultado = {"ok": True, "accion": tipo, "tara_crudo": promedio}
+                print("Alimentacion: tara lista (incluye el vaso de %s g); los pesajes son netos"
+                      % getattr(self._cfg, "ALIMENTACION_PESO_FIJO_G", 0))
+                if self.origen_factor == "nominal":
+                    print("Alimentacion: factor nominal %s cuentas/g: gramos APROXIMADOS"
+                          % self.calibracion.factor)
                 if self._auto_pendiente:
                     self._auto_pendiente = False
                     self._auto = {"previa": None, "estables": 0}
@@ -201,6 +233,7 @@ class ControlAlimentacion:
             else:
                 self.calibracion.calibrar(promedio, c["peso_g"],
                                           self._cfg.ALIMENTACION_CALIBRACION_DELTA_MIN)
+                self.origen_factor = "calibrado"
                 res = {"ok": True, "accion": tipo, "factor": self.calibracion.factor}
                 if self._almacen is not None:
                     res["guardado"] = bool(self._almacen.guardar(self.calibracion.factor))
@@ -232,12 +265,21 @@ class ControlAlimentacion:
         except ValueError as error:
             self.ultimo_resultado = {"ok": False, "accion": "auto", "error": str(error)}
             return
+        self.origen_factor = "calibrado"
         res = {"ok": True, "accion": "auto", "factor": self.calibracion.factor}
         if self._almacen is not None:
             res["guardado"] = bool(self._almacen.guardar(self.calibracion.factor))
         self.ultimo_resultado = res
         print("Alimentacion: calibrada con %s g (factor %s)"
               % (self._cfg.ALIMENTACION_PESA_CALIBRACION_G, self.calibracion.factor))
+
+    def _a_gramos(self, promedio):
+        """Gramos netos sobre la tara. Con el factor nominal el signo del cableado no
+        se conoce: se usa el valor absoluto (la carga solo sube desde la tara)."""
+        gramos = self.calibracion.a_gramos(promedio)
+        if gramos is not None and self.origen_factor == "nominal":
+            gramos = abs(gramos)
+        return gramos
 
     def _paso_temperatura(self, ahora_ms):
         if self._termometro is None:
@@ -284,9 +326,13 @@ def iniciar(cfg=None):
     sensor, termometro = setup_alimentacion.crear_hardware(cfg)
     almacen = AlmacenArchivo(cfg.ARCHIVO_CALIBRACION_ALIMENTACION)
     control = ControlAlimentacion(sensor, termometro, cfg, almacen)
-    if control.calibracion.factor is None:
+    if control.origen_factor == "nominal":
+        print("Alimentacion: sin calibracion guardada; se usa el factor nominal %s cuentas/g"
+              " (gramos aproximados). La tara se toma ahora con el vaso puesto y vacio"
+              % control.calibracion.factor)
+    elif control.calibracion.factor is None:
         if cfg.ALIMENTACION_CALIBRACION_AUTO:
-            print("Alimentacion: sin calibracion guardada; con la balanza vacia se toma la tara"
+            print("Alimentacion: sin calibracion guardada; con el vaso vacio se toma la tara"
                   " y luego se espera la pesa de %s g" % cfg.ALIMENTACION_PESA_CALIBRACION_G)
         else:
             print("Alimentacion: sin calibracion guardada; ejecuta calibrar_alimentacion.py")

@@ -103,9 +103,9 @@ class LogicaTests(unittest.TestCase):
 
     def test_temperatura_informable(self):
         self.assertEqual(logica.temperatura_informable(37.456), 37.46)
-        self.assertEqual(logica.temperatura_informable(-40), -40)
-        self.assertEqual(logica.temperatura_informable(80), 80)
-        for malo in (80.1, -40.1, 85.0, None, float("nan"), float("inf"), "37", True):
+        self.assertEqual(logica.temperatura_informable(-55), -55)
+        self.assertEqual(logica.temperatura_informable(125), 125)
+        for malo in (125.1, -55.1, 85.0, None, float("nan"), float("inf"), "37", True):
             self.assertIsNone(logica.temperatura_informable(malo), repr(malo))
 
 
@@ -115,6 +115,7 @@ class ControlBase(unittest.TestCase):
         self.term = FakeTermometro() if termometro is False else termometro
         self.almacen = almacen
         cambios.setdefault("ALIMENTACION_TARA_AL_INICIAR", False)
+        cambios.setdefault("ALIMENTACION_FACTOR_NOMINAL", None)
         self.cfg = cfg(**cambios)
         self.c = ca.ControlAlimentacion(self.sensor, self.term, self.cfg, almacen)
         self.t = 0
@@ -416,6 +417,80 @@ class CalibracionAutomaticaTests(ControlBase):
         self.assertIsNone(self.c.calibracion.factor)
 
 
+class FactorNominalTests(ControlBase):
+    """El vaso (10 g) nunca sale de la celda: tara con el vaso y factor nominal."""
+
+    def arrancar(self, almacen=None, sensor=None, **cambios):
+        cambios.setdefault("ALIMENTACION_TARA_AL_INICIAR", True)
+        cambios.setdefault("ALIMENTACION_FACTOR_NOMINAL", 10.0)
+        self.crear(sensor=sensor or FakeSensor(1000), almacen=almacen or FakeAlmacen(None), **cambios)
+
+    def test_config_vaso_fijo_y_factor_nominal(self):
+        self.assertEqual(config.ALIMENTACION_PESO_FIJO_G, 10.0)
+        self.assertEqual(config.ALIMENTACION_PESO_MAX_G, 990.0)
+        self.assertAlmostEqual(config.ALIMENTACION_FACTOR_NOMINAL, 0.001 * 128 / 0.5 * 2 ** 23 / 1000, places=1)
+
+    def test_sin_factor_guardado_usa_el_nominal_y_no_espera_pesa(self):
+        self.arrancar()
+        self.avanzar(20, 20)                             # tara con el vaso puesto
+        self.assertEqual(self.c.calibracion.tara, 1000)
+        self.assertEqual(self.c.calibracion.factor, 10.0)
+        self.assertEqual(self.c.estado()["factor"], "nominal")
+        self.assertIsNone(self.c.estado()["calibracion_auto"])
+        self.assertTrue(self.c.estado()["calibrado"])
+        self.assertEqual(self.almacen.guardados, [], "el nominal no se guarda como calibracion")
+
+    def test_pesa_neto_sobre_el_vaso(self):
+        self.arrancar()
+        self.avanzar(20, 20)
+        self.sensor.crudo = crudo_de(120)                # biberon de 120 g en el vaso
+        self.pesar("inicial")
+        self.assertEqual(self.solo_pesos()[0]["datos"]["gramos"], 120.0)
+
+    def test_con_el_cableado_invertido_el_peso_sigue_siendo_positivo(self):
+        self.arrancar()
+        self.avanzar(20, 20)
+        self.sensor.crudo = 1000 - 120 * 10              # A+/A- al reves: baja al cargar
+        self.pesar("final")
+        self.assertEqual(self.solo_pesos()[0]["datos"]["gramos"], 120.0)
+
+    def test_el_factor_guardado_tiene_prioridad(self):
+        self.arrancar(almacen=FakeAlmacen(7.5))
+        self.assertEqual((self.c.calibracion.factor, self.c.estado()["factor"]), (7.5, "guardado"))
+
+    def test_una_calibracion_con_pesa_reemplaza_el_nominal(self):
+        self.arrancar()
+        self.avanzar(20, 20)
+        self.sensor.crudo = 1000 + 200 * 4
+        self.c.calibrar(200, self.t)
+        self.terminar_captura()
+        self.assertEqual((self.c.calibracion.factor, self.c.estado()["factor"]), (4.0, "calibrado"))
+        self.assertEqual(self.almacen.guardados, [4.0])
+        self.sensor.crudo = 1000 - 50 * 4                # con factor real el signo cuenta
+        self.pesar("control")
+        self.assertEqual(self.solo_pesos()[0]["datos"]["gramos"], 0.0)
+
+    def test_si_la_tara_del_arranque_falla_se_reintenta(self):
+        self.arrancar(sensor=FakeSensor(listo=False))
+        espera = self.cfg.ALIMENTACION_CAPTURA_TIMEOUT_MS
+        self.avanzar(20, espera // 20 + 2)               # vence la primera tara
+        self.assertFalse(self.c.captura_activa())
+        self.assertIsNone(self.c.calibracion.tara)
+        self.sensor.esta_listo = True                    # el HX711 ya responde
+        self.avanzar(20, self.cfg.ALIMENTACION_REINTENTO_TARA_MS // 20 + 20)
+        self.assertEqual(self.c.calibracion.tara, 1000)
+        self.assertTrue(self.c.estado()["calibrado"])
+
+    def test_una_tara_manual_fallida_no_se_reintenta_sola(self):
+        self.crear(sensor=FakeSensor(listo=False), almacen=FakeAlmacen(None), ALIMENTACION_FACTOR_NOMINAL=10.0)
+        self.c.tarar(self.t)
+        self.avanzar(20, self.cfg.ALIMENTACION_CAPTURA_TIMEOUT_MS // 20 + 2)
+        self.sensor.esta_listo = True
+        self.avanzar(20, self.cfg.ALIMENTACION_REINTENTO_TARA_MS // 20 + 20)
+        self.assertIsNone(self.c.calibracion.tara)
+        self.assertEqual(self.sensor.lecturas, 0)
+
+
 class TemperaturaTests(ControlBase):
     def temperaturas(self):
         return [e for e in self.c.sacar_eventos() if e["tipo"] == "temperatura_biberon"]
@@ -490,38 +565,36 @@ class SinActuadoresTests(unittest.TestCase):
 
 
 class SondaTests(unittest.TestCase):
-    def test_mide_y_lee_la_temperatura_del_am2301(self):
-        class DHT:
+    def test_convierte_y_lee_la_temperatura_del_ds18b20(self):
+        class DS:
             def __init__(self):
                 self.llamadas = []
 
-            def measure(self):
-                self.llamadas.append("measure")
+            def convert_temp(self):
+                self.llamadas.append("convert_temp")
 
-            def temperature(self):
-                self.llamadas.append("temperature")
+            def read_temp(self, rom):
+                self.llamadas.append(("read_temp", rom))
                 return 36.9
 
-            def humidity(self):
-                raise AssertionError("la alimentacion no usa la humedad")
-
-        dht = DHT()
-        sonda = setup_alimentacion.SondaAM2301(dht)
+        ds = DS()
+        sonda = setup_alimentacion.SondaDS18B20(ds, b"rom-1")
         sonda.convertir()
         self.assertEqual(sonda.leer(), 36.9)
-        self.assertEqual(dht.llamadas, ["measure", "temperature"])
+        self.assertEqual(ds.llamadas, ["convert_temp", ("read_temp", b"rom-1")])
 
-    def test_si_el_am2301_no_responde_convertir_lanza_oserror(self):
-        class DHT:
-            def measure(self):
+    def test_si_el_ds18b20_no_responde_convertir_lanza_oserror(self):
+        class DS:
+            def convert_temp(self):
                 raise OSError(110)
 
         with self.assertRaises(OSError):
-            setup_alimentacion.SondaAM2301(DHT()).convertir()
+            setup_alimentacion.SondaDS18B20(DS(), b"rom").convertir()
 
-    def test_la_temperatura_usa_el_pin_del_am2301_de_la_cuna(self):
-        self.assertFalse(hasattr(config, "PIN_DS18B20"))
-        pines = (config.PIN_ALIMENTACION_DT, config.PIN_ALIMENTACION_SCK, config.PIN_AM2301)
+    def test_la_temperatura_usa_su_propio_pin_ds18b20(self):
+        self.assertEqual(config.PIN_DS18B20, 4)
+        self.assertGreater(config.ALIMENTACION_CONVERSION_TEMP_MS, 750)
+        pines = (config.PIN_ALIMENTACION_DT, config.PIN_ALIMENTACION_SCK, config.PIN_DS18B20)
         setup_alimentacion.validar_pines(pines, config.PINES_RESERVADOS_WIFI)
 
     def test_validar_pines(self):

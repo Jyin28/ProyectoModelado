@@ -39,7 +39,7 @@ class ConfigTests(unittest.TestCase):
             },
             "alimentacion": {
                 "HX711_DT": config.PIN_ALIMENTACION_DT, "HX711_SCK": config.PIN_ALIMENTACION_SCK,
-                "AM2301": config.PIN_AM2301,
+                "DS18B20": config.PIN_DS18B20,
             },
             "juego": {
                 **{"BOTON%d" % i: p for i, p in enumerate(config.PINES_JUEGO_BOTONES)},

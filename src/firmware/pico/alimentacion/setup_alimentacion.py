@@ -4,10 +4,10 @@ Los pines salen SOLO de config.py (propuesta pendiente de cableado). No toca
 ningun pin al importarse: crear_hardware() se llama solo si ALIMENTACION_HABILITADO
 es True. Sin actuadores: solo se leen la celda de carga y el sensor de temperatura.
 
-La temperatura sale del MISMO sensor AM2301 de la cuna (PIN_AM2301, clase DHT22 de
-MicroPython). Como solo hay una Pico y un modulo por vez, el sensor se pasa de la
-cuna a la alimentacion y usa el mismo pin. Aqui solo se usa la temperatura; la
-humedad se ignora. No se importa sensores.py porque crea tambien el PIR.
+La temperatura la mide un DS18B20 (1-Wire) en PIN_DS18B20, con los modulos
+onewire y ds18x20 que trae MicroPython. La placa del sensor ya incluye la
+resistencia de pull-up de DATA a VCC: VCC va a 3V3, nunca a VBUS (5 V), para que
+DATA no supere los 3,3 V que admite la Pico. La cuna sigue con su AM2301.
 """
 
 
@@ -55,29 +55,30 @@ def probar_dt(dt):
     return diagnosticar_dt(con_pulldown, con_pullup)
 
 
-class SondaAM2301:
-    """AM2301 (DHT22) en dos pasos, como espera el control: convertir() y leer().
+class SondaDS18B20:
+    """Un DS18B20 con conversion en dos pasos para no bloquear el ciclo.
 
-    convertir() hace la medicion (bloquea unos milisegundos); leer() entrega la
-    temperatura medida. Si el sensor no responde, convertir() lanza OSError y el
-    control no informa nada.
+    convertir() inicia la conversion (a 12 bits tarda ~750 ms); el control espera
+    ALIMENTACION_CONVERSION_TEMP_MS y despues leer() entrega la temperatura. Si el
+    sensor no responde, el bus 1-Wire lanza OSError y no se informa nada.
     """
 
-    def __init__(self, dht_sensor):
-        self._dht = dht_sensor
+    def __init__(self, ds, rom):
+        self._ds = ds
+        self._rom = rom
 
     def convertir(self):
-        """Mide ahora (el AM2301 admite una medicion cada 2 s como minimo)."""
-        self._dht.measure()
+        """Inicia la conversion (se lee despues)."""
+        self._ds.convert_temp()
 
     def leer(self):
-        """Temperatura en grados Celsius de la ultima medicion."""
-        return self._dht.temperature()
+        """Temperatura en grados Celsius de la ultima conversion."""
+        return self._ds.read_temp(self._rom)
 
 
 def crear_hardware(cfg):
-    """Devuelve (sensor_hx711, termometro_o_None). Sin AM2301 disponible no hay termometro."""
-    validar_pines((cfg.PIN_ALIMENTACION_DT, cfg.PIN_ALIMENTACION_SCK, cfg.PIN_AM2301),
+    """Devuelve (sensor_hx711, termometro_o_None). Sin DS18B20 encontrado no hay termometro."""
+    validar_pines((cfg.PIN_ALIMENTACION_DT, cfg.PIN_ALIMENTACION_SCK, cfg.PIN_DS18B20),
                   cfg.PINES_RESERVADOS_WIFI)
 
     from machine import Pin
@@ -96,10 +97,17 @@ def crear_hardware(cfg):
 
     termometro = None
     try:
-        import dht
-        termometro = SondaAM2301(dht.DHT22(Pin(cfg.PIN_AM2301)))
-        termometro.convertir()      # prueba al arrancar: sin sensor responde OSError
+        import ds18x20
+        import onewire
+        ds = ds18x20.DS18X20(onewire.OneWire(Pin(cfg.PIN_DS18B20)))
+        roms = ds.scan()
+        if roms:
+            termometro = SondaDS18B20(ds, roms[0])
+            print("Alimentacion: DS18B20 encontrado en GP%d" % cfg.PIN_DS18B20)
+        else:
+            print("Alimentacion: no se encontro el DS18B20 en GP%d (revisa VCC, GND y DATA);"
+                  " sin temperatura" % cfg.PIN_DS18B20)
     except Exception as error:
         termometro = None
-        print("Alimentacion: AM2301 no disponible (%s); sin temperatura" % type(error).__name__)
+        print("Alimentacion: DS18B20 no disponible (%s); sin temperatura" % type(error).__name__)
     return sensor, termometro
